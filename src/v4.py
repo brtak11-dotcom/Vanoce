@@ -10,7 +10,7 @@ CW, CH = 64, 128
 OUTLINE = hexc('#22161a')
 
 MAT = {
-    'hair':  ('#3d2820', '#25160f', '#6e4a36', '#140b08'),
+    'hair':  ('#2c1e1a', '#1b1210', '#4a3630', '#0f0908'),
     'skin':  ('#f2c6ae', '#db9e86', '#fbe0cf', '#a8664f'),
     'shoe':  ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e'),
 }
@@ -60,12 +60,12 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
     mats = dict(MAT); mats['top'] = o['top']; mats['pants'] = o['pants']; mats['shoe'] = o['shoe']
     parts = []
     sh_l, sh_r = (21, 48 + by), (43, 48 + by)
-    hair_end = 45 + by
+    hair_end = 50 + by
 
     def hb(d):
-        d.ellipse([16, 8 + by, 48, 40 + by], fill=255)
-        left = wavy_side(16, 22 + by, hair_end, 0.0, -1)
-        right = wavy_side(48, 22 + by, hair_end, 0.0, 1, 1.5)
+        d.ellipse([18, 9 + by, 46, 38 + by], fill=255)
+        left = wavy_side(19, 22 + by, hair_end, 0.0, 0)
+        right = wavy_side(45, 22 + by, hair_end, 0.0, 0, 1.5)
         tips = [(right[-1][0] - 3, hair_end + 2), (40, hair_end - 1), (36, hair_end + 2), (32, hair_end), (28, hair_end + 2),
                 (24, hair_end - 1), (left[-1][0] + 3, hair_end + 2)]
         d.polygon(left + tips[::-1][::-1] if False else right + tips + left[::-1], fill=255)
@@ -110,13 +110,13 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
 
     if back:
         parts.append(('hair_front', 'hair', mask(lambda d: d.polygon(
-            [(18, 16 + by)] + wavy_side(16, 20 + by, hair_end, 0.0, 0)[1:] + [(32, hair_end + 1)]
-            + wavy_side(48, 20 + by, hair_end, 0.0, 0)[::-1][:-1] + [(46, 16 + by)], fill=255))))
+            [(20, 16 + by)] + wavy_side(19, 20 + by, hair_end, 0.0, 0)[1:] + [(32, hair_end + 1)]
+            + wavy_side(45, 20 + by, hair_end, 0.0, 0)[::-1][:-1] + [(44, 16 + by)], fill=255))))
     else:
         def hf(d):
             # crown with a centre part
             d.polygon([(19, 24 + by), (21, 18 + by), (26, 15 + by), (31, 14 + by), (33, 14 + by), (38, 15 + by), (43, 18 + by), (45, 24 + by),
-                       (48, 15 + by), (43, 9 + by), (32, 7 + by), (21, 9 + by), (16, 15 + by)], fill=255)
+                       (46, 16 + by), (42, 10 + by), (32, 8 + by), (22, 10 + by), (18, 16 + by)], fill=255)
             # left lock: frames the face, then waves over the shoulder to the chest
             def lock(xin0, xin1, xo0, xo1, end, ph):
                 inner, outer = [], []
@@ -125,10 +125,10 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
                     wv = 0
                     inner.append((xin0 + (xin1 - xin0) * t + wv, y)); outer.append((xo0 + (xo1 - xo0) * t + wv, y))
                 return inner, outer
-            inner, outer = lock(22, 23, 16, 17, hair_end, 0.3)
-            d.polygon(inner + [(25, hair_end), (24, hair_end + 2), (18, hair_end + 2)] + outer[::-1], fill=255)
-            inner, outer = lock(42, 41, 48, 47, hair_end, 2.0)
-            d.polygon(inner + [(39, hair_end), (40, hair_end + 2), (46, hair_end + 2)] + outer[::-1], fill=255)
+            inner, outer = lock(22, 23, 18, 19, hair_end, 0.3)
+            d.polygon(inner + [(24, hair_end + 1), (19, hair_end + 1)] + outer[::-1], fill=255)
+            inner, outer = lock(42, 41, 46, 45, hair_end, 2.0)
+            d.polygon(inner + [(40, hair_end + 1), (45, hair_end + 1)] + outer[::-1], fill=255)
         parts.append(('hair_front', 'hair', mask(hf)))
 
     lab = np.full((CH, CW), -1, int)
@@ -153,9 +153,9 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
                 k = int(math.floor(w / 2)) % 4
                 if c == base and k == 0: c = shd
                 elif c == base and k == 2 and (y // 5) % 2 == 0 and y > 14 + by: c = hi
-                if y > 50 + by and c == base: c = hexc('#58392a')  # lighter ends (photo 5)
+                if False: pass  # lighter ends (photo 5)
                 r = math.hypot(x - 32, (y - 25 - by) * 1.1)
-                if 12 <= r <= 13.6 and y < 21 + by and abs(x - 32) > 2: c = hexc('#8a5c42')  # crown sheen
+                if 12 <= r <= 13.6 and y < 21 + by and abs(x - 32) > 2: c = hexc('#5c463e')  # crown sheen
                 if x in (31, 32) and 8 + by <= y <= 14 + by and not back: c = shd  # centre part
             # cast shadow of the hair onto clothes/neck
             if name in ('torso', 'arms', 'neck', 'collar', 'belly') and any(
