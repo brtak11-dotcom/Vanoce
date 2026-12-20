@@ -11,7 +11,7 @@ OUTLINE = hexc('#22161a')
 STRETCH_ROWS = (52, 58, 64)   # he is taller: these torso rows are doubled, head moves up 5 px
 
 MAT = {
-    'hair':  ('#8f6b45', '#644a30', '#c29b6c', '#2e2014'),
+    'hair':  ('#6e5034', '#4a3422', '#a17e58', '#2a1c12'),   # same hair ramp as the dialog portrait
     'skin':  gab.MAT['skin'],          # same skin palette as Sabriela
 }
 OUTFITS = {
@@ -77,8 +77,8 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
         # short, slightly messy dark-blond hair with receding temples
         parts.append(('hair_front', 'hair', mask(lambda d: d.polygon(
             [(22, 22 + by), (22, 15 + by), (23, 13 + by), (25, 11 + by), (27, 11 + by), (29, 13 + by), (31, 14 + by), (33, 14 + by), (35, 13 + by),
-             (37, 11 + by), (39, 11 + by), (41, 13 + by), (42, 15 + by), (42, 21 + by), (43, 16 + by), (43, 11 + by), (42, 8 + by), (39, 7 + by), (38, 4 + by), (36, 6 + by),
-             (34, 2 + by), (32, 5 + by), (30, 3 + by), (28, 6 + by), (26, 5 + by), (25, 7 + by), (23, 8 + by), (21, 12 + by), (21, 17 + by)], fill=255))))
+             (37, 11 + by), (39, 11 + by), (41, 13 + by), (42, 15 + by), (42, 21 + by), (43, 16 + by), (43, 11 + by), (42, 8 + by), (40, 6 + by), (38, 5 + by), (36, 4 + by),
+             (33, 3 + by), (30, 4 + by), (27, 4 + by), (25, 5 + by), (23, 7 + by), (21, 10 + by), (21, 17 + by)], fill=255))))
 
     lab = np.full((CH, CW), -1, int)
     for i, (_, _, m) in enumerate(parts): lab[m] = i
@@ -104,7 +104,7 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
                 if c == base and k == 0: c = shd
                 elif c == base and k == 2 and y < 12 + by: c = hi
                 r = math.hypot(x - 32, (y - 20 - by) * 1.15)
-                if 11.5 <= r <= 13 and y < 14 + by and abs(x - 32) > 1 and c != line: c = hexc('#b48d60')   # crown sheen
+                if 11.5 <= r <= 13 and y < 14 + by and abs(x - 32) > 1 and c != line: c = hexc('#8a6a48')   # crown sheen
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 yy, xx = y + dy, x + dx
                 if 0 <= yy < CH and 0 <= xx < CW:
@@ -170,7 +170,7 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
                 if 0 <= cx + t < CW and lab[cy, cx + t] >= 0 and names[lab[cy, cx + t]] in ('hands', 'arms'): img[cy, cx + t] = hexc('#f3f3f0') + (255,)
 
     if not back:
-        Ln = '#1f1418'; W = '#eef0f3'; I1 = '#a9c4d8'; I2 = '#7393b4'; Rg = '#4f6a88'; Pp = '#1f2433'; brow = '#6a4c32'
+        Ln = '#1f1418'; W = '#eef0f3'; I1 = '#a9c4d8'; I2 = '#7393b4'; Rg = '#4f6a88'; Pp = '#1f2433'; brow = '#4a3422'
         s = '#d99c84'; s2 = '#e8b59c'; U = '#cf9488'; LL = '#a8665c'; Lw = '#e0a89b'; Lh = '#efc1b4'
         shapes = {'neutral': (0, 0, 0), 'usmev': (0, 0, 0), 'zamracena': (1, 0, -1), 'smutek': (-1, 0, 1),
                   'prekvapeni': (-1, -1, -1), 'pusa': (0, 0, 0), 'smich': (-1, -1, -1), 'placka': (-2, -1, 1), 'vztek': (2, 1, -1)}
@@ -182,7 +182,7 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
                 t = kk if side < 0 else 6 - kk
                 dyy = o0 if t < 2 else (m0 if t < 5 else i0)
                 px(x, 21 + dyy, brow)
-                if t >= 3: px(x, 22 + dyy, '#9a7756')
+                if t >= 3: px(x, 22 + dyy, '#6e5034')
         for side, ex in ((-1, 24), (1, 35)):
             outer = ex - 1 if side < 0 else ex + 5
             if expr == 'pusa':
@@ -219,14 +219,20 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
         for (x, y) in [(24, 32), (25, 33), (25, 34), (26, 35), (26, 36), (27, 37)]: px(x, y, H1, on=('face',))
         for (x, y) in [(40, 31), (39, 32), (39, 33), (38, 34), (38, 35), (37, 36), (37, 37)]: px(x, y, H2, on=('face',))
         for (x, y) in [(38, 32), (37, 33), (37, 34)]: px(x, y, H1, on=('face',))
+        # deep-set eyes: shadowed sockets under the brow ridge
+        for (ex0) in (23, 34):
+            for x in range(ex0, ex0 + 7): px(x, 23, '#dca189', on=('face',))
+            px(ex0, 24, '#e2a990', on=('face',)); px(ex0 + 6, 24, '#e2a990', on=('face',))
         # nose: long straight bridge, soft rounded tip (same drawing as Sabriela, two px longer)
         for y in range(27, 32): px(33, y, s2)
         px(33, 32, s); px(31, 32, '#fde6d6'); px(30, 33, s); px(34, 33, s); px(31, 33, s2); px(32, 33, s); px(33, 33, s2)
+        for x in range(30, 35): px(x, 34, '#e2a990', on=('face',))                 # shadow under the nose
+        px(30, 34, '#cf8c74'); px(34, 34, '#cf8c74')
         # mouth
-        if expr == 'usmev':
-            px(28, 38, LL); px(36, 36, LL); px(35, 37, LL)
-            for x in range(29, 35): px(x, 38, LL)
-            for x in range(30, 35): px(x, 39, Lw)
+        if expr == 'usmev':                                   # his wide, closed, lopsided smirk
+            px(27, 37, LL); px(37, 36, LL); px(36, 37, LL)
+            for x in range(28, 36): px(x, 38, LL)
+            for x in range(29, 35): px(x, 39, Lw)
             px(31, 39, Lh)
         elif expr == 'smich':
             for x in range(28, 37): px(x, 37, LL)
@@ -323,4 +329,26 @@ if __name__ == '__main__':
         im = place(bg, gab.build('hlavni', 'usmev', p), -90 + t * 8, 200)
         fr.append(up(place(im, build('sako', 'smich' if 18 <= t <= 24 else 'usmev', p), -50 + t * 8, 200), 2).convert('P', palette=Image.ADAPTIVE))
     fr[0].save(OUT + "chuze-spolu.gif", save_all=True, append_images=fr[1:], duration=120, loop=0)
+    # big dialog portrait (painted over the reference photo, see ondra_portret_foto.py) with all 9 emotions
+    import ondra_portret as op
+    pbase = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ondra_portret_base.png'))
+    S = 5; pw2, ph2 = pbase.width * S, pbase.height * S
+    ps = Image.new('RGB', (5 * (pw2 + 12) + 12, 2 * (ph2 + 28) + 12), (238, 233, 224)); dd = ImageDraw.Draw(ps)
+    for i, e in enumerate(exprs):
+        f = op.make(pbase, e).resize((pw2, ph2), Image.NEAREST)
+        x0, y0 = 12 + (i % 5) * (pw2 + 12), 12 + (i // 5) * (ph2 + 28)
+        ps.paste(f, (x0, y0), f); dd.text((x0 + 4, y0 + ph2 + 6), names_cz[e], fill=(60, 50, 50))
+    ps.save(OUT + "portret-vyrazy.png")
+    # RPG dialog: scene with both, box with Ondra's portrait (head crop, same pixel size as the scene)
+    def dlg(fn, ondra_expr, sab_expr, lines):
+        bg, t = fn()
+        im = place(place(bg, gab.build(tint=t, outfit='hlavni', expr=sab_expr), 150, 140), build('sako', ondra_expr, tint=t), 200, 140)
+        d = ImageDraw.Draw(im)
+        d.rectangle([4, 134, SW - 5, SH - 3], fill=(24, 22, 34), outline=(236, 226, 206)); d.rectangle([6, 136, SW - 7, SH - 5], outline=(110, 96, 120))
+        head = op.make(pbase, ondra_expr).crop((0, 0, 56, 80))
+        d.rectangle([9, 139, 9 + 57, 139 + 80], fill=(60, 50, 74)); im.paste(head, (10, 140), head)
+        d.text((76, 144), 'ONDRA', fill=(240, 200, 120))
+        for i, tx in enumerate(lines): d.text((76, 160 + i * 12), tx, fill=(240, 236, 226))
+        return up(im, 2)
+    dlg(sc_park, 'usmev', 'smich', ['Tak co, Sabrielo, projedeme se', 'jeste kolem parku?']).save(OUT + "dialog.png")
     print('ok')
