@@ -27,6 +27,12 @@ OUTFITS = {
               'kind': 'knit', 'sleeve': 1.0, 'hem': 76, 'shoe': ('#3a2820', '#271a15', '#56403a', '#110b09')},
 }
 POSES = gab.POSES
+HEAD = 'foto'      # 'foto': head rendered from the reference photo at sprite scale; 'kresba': hand-drawn like Sabriela
+_here = os.path.dirname(os.path.abspath(__file__))
+FOTO_HEAD = np.array(Image.open(os.path.join(_here, 'ondra_hlava_base.png')).convert('RGBA'))   # from ondra_portret_foto.py at width 28
+FOTO_OX, FOTO_OY = 18, 5                                                                            # its eyes land on the sprite's eye rows
+SKIN_P = {hexc(c) for c in ['#7e4a3c', '#9c5d4a', '#b8735d', '#cf8c74', '#e2a68c', '#eebba1', '#f6cdb6', '#fde0cf']}
+HAIR_P = {hexc(c) for c in ['#2f2116', '#4a3422', '#664a31', '#836243', '#a17e58', '#bd9a70']}
 
 
 
@@ -34,7 +40,8 @@ def mask(fn):
     m = Image.new('L', (CW, CH), 0); fn(ImageDraw.Draw(m)); return np.array(m) > 127
 
 
-def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
+def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head=None):
+    head = head or HEAD
     o = OUTFITS[outfit]; P = POSES[pose]; by = P['bob']
     mats = dict(MAT); mats['top'] = o['top']; mats['pants'] = o['pants']; mats['shoe'] = o['shoe']
     parts = []
@@ -127,6 +134,36 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
             if mk == 'pants' and kind == 'blazer' and x in (27, 37) and y > 82 + by and c == base: c = shd   # chino crease
             img[y, x] = c + (255,)
 
+    if not back and head == 'foto':
+        HEADP = ('hair_back', 'hair_front', 'face', 'ears')
+        new = np.zeros((CH, CW), bool)
+        for y in range(CH):                                  # drop the drawn head
+            for x in range(CW):
+                if lab[y, x] >= 0 and names[lab[y, x]] in HEADP: img[y, x] = 0
+                elif lab[y, x] < 0 and y < 50 + by: img[y, x] = 0
+        hh, hw = FOTO_HEAD.shape[:2]
+        for hy in range(hh):
+            for hx in range(hw):
+                c = tuple(int(v) for v in FOTO_HEAD[hy, hx, :3])
+                if FOTO_HEAD[hy, hx, 3] == 0 or (c not in SKIN_P and c not in HAIR_P): continue
+                y, x = hy + FOTO_OY + by, hx + FOTO_OX
+                if not (0 <= y < CH and 0 <= x < CW): continue
+                if lab[y, x] >= 0 and names[lab[y, x]] in ('torso', 'arms', 'collar'): continue
+                if c in SKIN_P and y > 45 + by and not (lab[y, x] >= 0 and names[lab[y, x]] == 'neck'): continue
+                img[y, x] = c + (255,); new[y, x] = True
+        lum = lambda p: 0.3 * int(p[0]) + 0.59 * int(p[1]) + 0.11 * int(p[2])
+        for y in range(35 + by, 41 + by):                    # wipe the photo mouth, expressions draw their own
+            light = [img[y, x][:3] for x in range(25, 40) if new[y, x] and lum(img[y, x]) > 190]
+            if not light: continue
+            med = np.median(np.array(light), 0).astype(np.uint8)
+            for x in range(27, 38):
+                if new[y, x] and lum(img[y, x]) <= 190: img[y, x][:3] = med
+        occ = img[..., 3] > 0
+        for y in range(0, 52 + by):                          # fresh outline around the new head
+            for x in range(CW):
+                if not occ[y, x] and any(0 <= y + dy < CH and 0 <= x + dx < CW and occ[y + dy, x + dx] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    img[y, x] = OUTLINE + (255,)
+
     def px(x, y, col, on=None):
         y += by
         if 0 <= x < CW and 0 <= y < CH and (on is None or (lab[y, x] >= 0 and names[lab[y, x]] in on)):
@@ -170,7 +207,7 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
                 if 0 <= cx + t < CW and lab[cy, cx + t] >= 0 and names[lab[cy, cx + t]] in ('hands', 'arms'): img[cy, cx + t] = hexc('#f3f3f0') + (255,)
 
     if not back:
-        Ln = '#1f1418'; W = '#eef0f3'; I1 = '#a9c4d8'; I2 = '#7393b4'; Rg = '#4f6a88'; Pp = '#1f2433'; brow = '#4a3422'
+        Ln = '#1f1418'; W = '#eef0f3'; I1 = '#a9c4d8'; I2 = '#7393b4'; Rg = '#4f6a88'; Pp = '#1f2433'; brow = '#5a4026'
         s = '#d99c84'; s2 = '#e8b59c'; U = '#cf9488'; LL = '#a8665c'; Lw = '#e0a89b'; Lh = '#efc1b4'
         shapes = {'neutral': (0, 0, 0), 'usmev': (0, 0, 0), 'zamracena': (1, 0, -1), 'smutek': (-1, 0, 1),
                   'prekvapeni': (-1, -1, -1), 'pusa': (0, 0, 0), 'smich': (-1, -1, -1), 'placka': (-2, -1, 1), 'vztek': (2, 1, -1)}
@@ -181,8 +218,8 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
             for kk, x in enumerate(xs):
                 t = kk if side < 0 else 6 - kk
                 dyy = o0 if t < 2 else (m0 if t < 5 else i0)
-                px(x, 21 + dyy, brow)
-                if t >= 3: px(x, 22 + dyy, '#6e5034')
+                px(x, (22 if head == 'foto' else 21) + dyy, brow)
+                if t >= 3 and head != 'foto': px(x, 22 + dyy, '#6e5034')
         for side, ex in ((-1, 24), (1, 35)):
             outer = ex - 1 if side < 0 else ex + 5
             if expr == 'pusa':
@@ -212,22 +249,23 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
             px(ex + 1, r1, '#ffffff')                                # catch-light
             if expr in ('zamracena', 'vztek'):
                 for x in range(ex, ex + 5): px(x, r1, Ln if x in (ex, ex + 4) else Rg)
-        # sharp triangular face: high cheekbones catching the light, hollow cheeks under them
-        H1 = '#e2a990'; H2 = '#d99c84'; CB = '#f8d6c2'
-        for (x, y) in [(24, 29), (25, 29), (25, 30), (26, 30)]: px(x, y, CB, on=('face',))
-        for (x, y) in [(39, 29), (38, 30)]: px(x, y, '#f6d3bf', on=('face',))
-        for (x, y) in [(24, 32), (25, 33), (25, 34), (26, 35), (26, 36), (27, 37)]: px(x, y, H1, on=('face',))
-        for (x, y) in [(40, 31), (39, 32), (39, 33), (38, 34), (38, 35), (37, 36), (37, 37)]: px(x, y, H2, on=('face',))
-        for (x, y) in [(38, 32), (37, 33), (37, 34)]: px(x, y, H1, on=('face',))
-        # deep-set eyes: shadowed sockets under the brow ridge
-        for (ex0) in (23, 34):
-            for x in range(ex0, ex0 + 7): px(x, 23, '#dca189', on=('face',))
-            px(ex0, 24, '#e2a990', on=('face',)); px(ex0 + 6, 24, '#e2a990', on=('face',))
-        # nose: long straight bridge, soft rounded tip (same drawing as Sabriela, two px longer)
-        for y in range(27, 32): px(33, y, s2)
-        px(33, 32, s); px(31, 32, '#fde6d6'); px(30, 33, s); px(34, 33, s); px(31, 33, s2); px(32, 33, s); px(33, 33, s2)
-        for x in range(30, 35): px(x, 34, '#e2a990', on=('face',))                 # shadow under the nose
-        px(30, 34, '#cf8c74'); px(34, 34, '#cf8c74')
+        if head != 'foto':
+            # sharp triangular face: high cheekbones catching the light, hollow cheeks under them
+            H1 = '#e2a990'; H2 = '#d99c84'; CB = '#f8d6c2'
+            for (x, y) in [(24, 29), (25, 29), (25, 30), (26, 30)]: px(x, y, CB, on=('face',))
+            for (x, y) in [(39, 29), (38, 30)]: px(x, y, '#f6d3bf', on=('face',))
+            for (x, y) in [(24, 32), (25, 33), (25, 34), (26, 35), (26, 36), (27, 37)]: px(x, y, H1, on=('face',))
+            for (x, y) in [(40, 31), (39, 32), (39, 33), (38, 34), (38, 35), (37, 36), (37, 37)]: px(x, y, H2, on=('face',))
+            for (x, y) in [(38, 32), (37, 33), (37, 34)]: px(x, y, H1, on=('face',))
+            # deep-set eyes: shadowed sockets under the brow ridge
+            for (ex0) in (23, 34):
+                for x in range(ex0, ex0 + 7): px(x, 23, '#dca189', on=('face',))
+                px(ex0, 24, '#e2a990', on=('face',)); px(ex0 + 6, 24, '#e2a990', on=('face',))
+            # nose: long straight bridge, soft rounded tip (same drawing as Sabriela, two px longer)
+            for y in range(27, 32): px(33, y, s2)
+            px(33, 32, s); px(31, 32, '#fde6d6'); px(30, 33, s); px(34, 33, s); px(31, 33, s2); px(32, 33, s); px(33, 33, s2)
+            for x in range(30, 35): px(x, 34, '#e2a990', on=('face',))                 # shadow under the nose
+            px(30, 34, '#cf8c74'); px(34, 34, '#cf8c74')
         # mouth
         if expr == 'usmev':                                   # his wide, closed, lopsided smirk
             px(27, 37, LL); px(37, 36, LL); px(36, 37, LL)
