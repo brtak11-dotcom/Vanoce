@@ -218,7 +218,9 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
             for kk, x in enumerate(xs):
                 t = kk if side < 0 else 6 - kk
                 dyy = o0 if t < 2 else (m0 if t < 5 else i0)
-                px(x, (22 if head == 'foto' else 21) + dyy, brow)
+                if head == 'foto':                                   # softer brows: dark toward the nose, fading out
+                    if t > 0: px(x, 22 + dyy + (1 if t == 1 else 0), brow if t >= 3 else '#7a5a3c')
+                else: px(x, 21 + dyy, brow)
                 if t >= 3 and head != 'foto': px(x, 22 + dyy, '#6e5034')
         for side, ex in ((-1, 24), (1, 35)):
             outer = ex - 1 if side < 0 else ex + 5
