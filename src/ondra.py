@@ -11,7 +11,7 @@ OUTLINE = hexc('#22161a')
 STRETCH_ROWS = (52, 58, 64)   # he is taller: these torso rows are doubled, head moves up 5 px
 
 MAT = {
-    'hair':  ('#8b6a47', '#5f4630', '#b8956a', '#2e2014'),
+    'hair':  ('#8f6b45', '#644a30', '#c29b6c', '#2e2014'),
     'skin':  ('#f0c5ad', '#d89b83', '#fbe0cf', '#a3644f'),
 }
 OUTFITS = {
@@ -51,7 +51,7 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
         [(22, 44 + by), (42, 44 + by), (46, 48 + by), (45, 60 + by), (44, hem - 3 + by), (42, hem + by),
          (22, hem + by), (20, hem - 3 + by), (19, 60 + by), (18, 48 + by)], fill=255))))
     parts.append(('neck', 'skin', mask(lambda d: d.rectangle([28, 36 + by, 36, 47 + by], fill=255))))
-    parts.append(('ears', 'skin', mask(lambda d: (d.ellipse([19, 24 + by, 24, 32 + by], fill=255), d.ellipse([40, 24 + by, 45, 32 + by], fill=255)))))
+    parts.append(('ears', 'skin', mask(lambda d: (d.ellipse([21, 25 + by, 25, 31 + by], fill=255), d.ellipse([39, 25 + by, 43, 31 + by], fill=255)))))
     parts.append(('face', 'skin', mask(lambda d: (
         d.ellipse([23, 9 + by, 41, 33 + by], fill=255),
         d.polygon([(23, 22 + by), (41, 22 + by), (41, 31 + by), (40, 36 + by), (37, 41 + by), (34, 43 + by), (30, 43 + by), (27, 41 + by), (24, 36 + by), (23, 31 + by)], fill=255)))))
@@ -75,9 +75,9 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
     else:
         # short, slightly messy dark-blond hair with receding temples
         parts.append(('hair_front', 'hair', mask(lambda d: d.polygon(
-            [(22, 20 + by), (22, 14 + by), (24, 12 + by), (26, 14 + by), (28, 12 + by), (31, 11 + by), (34, 11 + by), (36, 12 + by), (38, 14 + by),
-             (40, 12 + by), (42, 14 + by), (42, 20 + by), (43, 16 + by), (43, 10 + by), (41, 6 + by), (39, 5 + by), (37, 3 + by), (35, 5 + by),
-             (32, 3 + by), (30, 5 + by), (27, 4 + by), (26, 6 + by), (23, 7 + by), (21, 11 + by), (21, 17 + by)], fill=255))))
+            [(22, 20 + by), (22, 14 + by), (24, 12 + by), (26, 13 + by), (28, 11 + by), (31, 10 + by), (34, 10 + by), (37, 11 + by), (38, 13 + by),
+             (40, 12 + by), (42, 14 + by), (42, 20 + by), (43, 15 + by), (43, 9 + by), (41, 6 + by), (38, 4 + by), (34, 3 + by), (30, 3 + by),
+             (26, 4 + by), (23, 6 + by), (21, 10 + by), (21, 16 + by)], fill=255))))
 
     lab = np.full((CH, CW), -1, int)
     for i, (_, _, m) in enumerate(parts): lab[m] = i
@@ -96,14 +96,14 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
             elif x - 1 >= 0 and lab[y, x - 1] != i and name not in ('face', 'ears'): c = hi
             if name == 'face' and not back:
                 if y >= 42 + by or (y >= 31 + by and (x + 2 >= CW or lab[y, x + 2] != i)): c = shd
-                if (y >= 39 + by or (y == 35 + by and 29 <= x <= 35)) and (x * 7 + y * 3) % 4 == 0: c = hexc('#d7a990')      # light stubble
-                if 30 + by <= y <= 36 + by and x in (24, 25, 39, 40) and c == base: c = hexc('#e5ad95')        # hollow cheeks
-            if name == 'ears' and (x in (20, 21) or x in (43, 44)) and 25 + by <= y <= 30 + by: c = shd
+                if 31 + by <= y <= 37 + by and x == 24 and c == base: c = hexc('#f6d2bd')                      # cheekbone light
+            if name == 'ears' and x in (22, 42) and 27 + by <= y <= 29 + by: c = shd
             if name == 'neck' and y <= 44 + by: c = shd
             if mk == 'hair':
-                k = int(math.floor((x - 0.6 * y + 1.0 * math.sin(y * 0.9)) / 1.5)) % 4
+                k = int(math.floor((x - 0.5 * y) / 2)) % 4               # strands combed up and back
                 if c == base and k == 0: c = shd
-                elif c == base and k == 2 and y < 12 + by: c = hi
+                elif c == base and k == 2 and (y + x) % 3: c = hi
+                if 6 + by <= y <= 8 + by and 26 <= x <= 36 and c != line: c = hexc('#d4ae7c')   # quiff sheen
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 yy, xx = y + dy, x + dx
                 if 0 <= yy < CH and 0 <= xx < CW:
@@ -169,94 +169,85 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None):
                 if 0 <= cx + t < CW and lab[cy, cx + t] >= 0 and names[lab[cy, cx + t]] in ('hands', 'arms'): img[cy, cx + t] = hexc('#f3f3f0') + (255,)
 
     if not back:
-        Ln = '#3e2e28'; W = '#eef0f3'; I1 = '#9fb6c6'; I2 = '#6f889c'; Pp = '#1f2430'; brow = '#9a7a58'
-        s = '#d99c84'; s2 = '#e5ad95'; U = '#c99389'; LL = '#a3655c'; Lw = '#d9a296'
+        Ln = '#2a1c18'; W = '#f2f4f7'; I1 = '#a9c4d8'; I2 = '#6f8ea8'; Rg = '#4c6378'; Pp = '#1c2230'; brow = '#7a5a3e'
+        s = '#d99c84'; s2 = '#e8b59c'; U = '#cf9488'; LL = '#a8665c'; Lw = '#e0a89b'; Lh = '#efc1b4'
         shapes = {'neutral': (0, 0, 0), 'usmev': (0, 0, 0), 'zamracena': (1, 0, -1), 'smutek': (-1, 0, 1),
                   'prekvapeni': (-1, -1, -1), 'pusa': (0, 0, 0), 'smich': (-1, -1, -1), 'placka': (-2, -1, 1), 'vztek': (2, 1, -1)}
         i0, m0, o0 = shapes[expr]
-        # thin, light, fairly straight brows
+        # straight, defined brows, fuller toward the nose
         for side in (-1, 1):
-            xs = range(24, 30) if side < 0 else range(35, 41)
+            xs = range(23, 30) if side < 0 else range(35, 42)
             for kk, x in enumerate(xs):
-                t = kk if side < 0 else 5 - kk          # 0 = outer, 5 = inner
-                dyy = o0 if t < 2 else (m0 if t < 4 else i0)
-                px(x, 21 + dyy, brow if expr not in ('zamracena', 'vztek') or t < 3 else '#6e5238')
-        for side, ex in ((-1, 25), (1, 36)):
-            for x in range(ex - 1, ex + 5): px(x, 23, s2)                    # deep-set: shadow under the brow ridge
-            for x in range(ex, ex + 4): px(x, 27, s2)                        # under-eye
-            px(ex + 1, 28, '#e9b9a2'); px(ex + 2, 28, '#e9b9a2')
+                t = kk if side < 0 else 6 - kk
+                dyy = o0 if t < 2 else (m0 if t < 5 else i0)
+                px(x, 21 + dyy, brow)
+                if t >= 3: px(x, 22 + dyy, '#9a7756')
+        for side, ex in ((-1, 24), (1, 35)):
+            outer = ex - 1 if side < 0 else ex + 5
             if expr == 'pusa':
-                for x in range(ex, ex + 4): px(x, 25, Ln)
+                for x in range(ex, ex + 5): px(x, 25, Ln)
                 continue
             if expr == 'smich':
-                for (x, y) in [(ex, 26), (ex + 1, 25), (ex + 2, 25), (ex + 3, 26)]: px(x, y, Ln)
+                for (x, y) in [(ex, 26), (ex + 1, 25), (ex + 2, 25), (ex + 3, 25), (ex + 4, 26)]: px(x, y, Ln)
                 continue
             if expr == 'placka':
-                for x in range(ex, ex + 4): px(x, 25, Ln)
-                px(ex if side < 0 else ex + 3, 26, Ln)
-                tx = ex + 2 if side < 0 else ex + 1
+                for x in range(ex, ex + 5): px(x, 25, Ln)
+                px(ex + 1 if side < 0 else ex + 3, 26, Ln)
+                tx = ex + 3 if side < 0 else ex + 1
                 for kk, y in enumerate(range(27, 35)): px(tx - side * (kk // 3), y, '#d8f0ff' if kk % 3 == 0 else '#8fc9ee')
                 continue
             top = 24 if expr != 'prekvapeni' else 23
-            for x in range(ex, ex + 4): px(x, top, Ln)
-            if expr == 'prekvapeni':
-                px(ex, 24, W); px(ex + 1, 24, I2); px(ex + 2, 24, I2); px(ex + 3, 24, W)
-            px(ex, 25, W); px(ex + 1, 25, I2); px(ex + 2, 25, Pp); px(ex + 3, 25, W)
-            px(ex + 1, 25, '#c9dbe6') if side < 0 else px(ex + 1, 25, '#c9dbe6')
+            for x in range(ex, ex + 5): px(x, top, Ln)
+            px(outer, top + 1, s)
+            r1, r2 = top + 1, top + 2
+            px(ex, r1, W); px(ex + 1, r1, Rg); px(ex + 2, r1, Pp); px(ex + 3, r1, Rg); px(ex + 4, r1, W)
+            px(ex + 1, r1, '#ffffff')                                        # catch-light
             if expr == 'usmev':
-                for x in range(ex, ex + 4): px(x, 26, s)                     # squint of a smile
+                for x in range(ex, ex + 5): px(x, r2, s)                     # warm smiling eyes
             else:
-                px(ex, 26, s2); px(ex + 1, 26, I1); px(ex + 2, 26, I2); px(ex + 3, 26, s2)
+                px(ex, r2, W); px(ex + 1, r2, I2); px(ex + 2, r2, I1); px(ex + 3, r2, I2); px(ex + 4, r2, W)
+                for x in range(ex + 1, ex + 4): px(x, r2 + 1, s2)
             if expr in ('zamracena', 'vztek'):
-                for x in range(ex, ex + 4): px(x, 25 if x in (ex, ex + 3) else 24, Ln)
-        # long straight nose with a slightly rounded tip
-        for y in range(24, 31): px(33, y, s2)
-        for y in range(25, 30): px(31, y, '#fbe0cf')
-        px(31, 31, '#fbe0cf'); px(32, 31, '#f0c5ad'); px(33, 31, s); px(34, 31, s2)
-        px(30, 32, s2); px(34, 32, s); px(30, 33, s); px(31, 33, s2); px(32, 33, s); px(33, 33, s2); px(34, 33, s)
-        # nasolabial lines and hollow cheeks
-        for (x, y) in [(29, 34), (28, 35), (28, 36), (35, 34), (36, 35), (36, 36)]: px(x, y, s2)
-        # mouth: wide and thin, a little lopsided
+                for x in range(ex, ex + 5): px(x, r1, Ln if x in (ex, ex + 4) else Rg)
+        # straight nose (light from the left)
+        for y in range(26, 31): px(33, y, s2)
+        px(31, 31, '#fde6d6'); px(33, 31, s); px(30, 32, s); px(34, 32, s); px(31, 32, s2); px(32, 32, s); px(33, 32, s2)
+        # mouth
         if expr == 'usmev':
-            for x in range(29, 36): px(x, 37, LL)
-            px(36, 36, LL); px(37, 35, s); px(28, 37, LL)
-            for x in range(30, 35): px(x, 36, U)
-            for x in range(31, 35): px(x, 38, Lw)
+            px(28, 35, LL); px(36, 35, LL)
+            for x in range(29, 36): px(x, 36, LL)
+            for x in range(30, 35): px(x, 37, Lw)
+            px(31, 37, Lh)
         elif expr == 'smich':
-            for x in range(28, 37): px(x, 36, LL)
-            px(28, 37, LL); px(36, 37, LL)
-            for x in range(29, 36): px(x, 37, '#fbf7f2')
-            for x in range(30, 35): px(x, 38, '#6b3036')
-            px(31, 38, '#d0707a'); px(32, 38, '#d0707a')
-            for x in range(30, 35): px(x, 39, LL)
+            for x in range(28, 37): px(x, 35, LL)
+            px(28, 36, LL); px(36, 36, LL)
+            for x in range(29, 36): px(x, 36, '#fbf7f2')
+            for x in range(30, 35): px(x, 37, '#6b3036')
+            px(31, 37, '#d0707a'); px(32, 37, '#d0707a')
+            for x in range(30, 35): px(x, 38, LL)
         elif expr == 'placka':
-            for x in range(30, 35): px(x, 36, LL)
-            px(29, 37, LL); px(35, 37, LL); px(28, 38, LL); px(36, 38, LL)
-            for x in range(30, 35): px(x, 37, '#5e3030')
-            for x in range(29, 36): px(x, 38, '#5e3030')
-            for x in range(30, 35): px(x, 39, LL)
+            for x in range(30, 35): px(x, 35, LL)
+            px(29, 36, LL); px(35, 36, LL); px(28, 37, LL); px(36, 37, LL)
+            for x in range(30, 35): px(x, 36, '#5e3030')
+            for x in range(29, 36): px(x, 37, '#5e3030')
+            for x in range(30, 35): px(x, 38, LL)
             for (x, y) in [(25, 30), (26, 30), (38, 30), (39, 30), (32, 31), (33, 31)]: px(x, y, '#ee9c8f')
         elif expr == 'vztek':
-            for x in range(29, 36): px(x, 36, LL)
-            px(29, 37, LL); px(35, 37, LL)
-            for x in range(30, 35): px(x, 37, '#fbf7f2')
-            for x in range(29, 36): px(x, 38, LL)
-        elif expr in ('pusa', 'prekvapeni'):
-            for (x, y) in [(31, 36), (32, 36), (33, 36), (30, 37), (34, 37), (31, 38), (32, 38), (33, 38)]: px(x, y, U)
-            dark = '#5e3030' if expr == 'prekvapeni' else LL
-            px(31, 37, dark); px(32, 37, dark); px(33, 37, dark)
-        else:
-            for x in range(30, 35): px(x, 36, U)
+            for x in range(29, 36): px(x, 35, LL)
+            px(29, 36, LL); px(35, 36, LL)
+            for x in range(30, 35): px(x, 36, '#fbf7f2')
             for x in range(29, 36): px(x, 37, LL)
-            if expr in ('smutek', 'zamracena'): px(28, 38, LL); px(36, 38, LL)
-            for x in range(31, 34): px(x, 38, Lw)
-        if o.get('glasses'):   # black rectangular frames (in-game outfit photo)
-            G = '#141418'; Gs = '#3a3a40'
-            for (x0, x1) in ((23, 30), (34, 41)):
-                for x in range(x0, x1 + 1): px(x, 22, G); px(x, 28, Gs)
-                for y in range(22, 29): px(x0, y, G); px(x1, y, G)
-            for x in range(31, 34): px(x, 24, G)
-            px(22, 23, G); px(42, 23, G)
+        elif expr in ('pusa', 'prekvapeni'):
+            for (x, y) in [(31, 35), (32, 35), (33, 35), (30, 36), (34, 36), (31, 37), (32, 37), (33, 37)]: px(x, y, U)
+            dark = '#5e3030' if expr == 'prekvapeni' else LL
+            px(31, 36, dark); px(32, 36, dark); px(33, 36, dark)
+        else:
+            px(31, 35, U); px(33, 35, U); px(32, 35, '#d9978d')
+            for x in range(29, 36): px(x, 36, LL)
+            if expr in ('smutek', 'zamracena'): px(28, 37, LL); px(36, 37, LL)
+            else: px(28, 35, LL); px(36, 35, LL)
+            for x in range(30, 35): px(x, 37, Lw)
+            px(31, 37, Lh)
 
     # he is taller: double a few torso rows (clothes are flat there, so it is invisible) and let the head rise
     rows = []
