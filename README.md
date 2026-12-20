@@ -6,7 +6,7 @@ Herní postava v pixel artu, kreslená kódem (Python + Pillow). Postava je slo�
 
 ## Postavy
 - **Sabriela** – `src/v4.py` (aktuální), starší verze níže.
-- **Ondra** – `src/ondra.py`: krátké tmavě blond vlasy, brýle, hlavní outfit tmavé sako + bílá košile + béžové chinos; dále cyklo, oblek, svetr. Stejný engine, 9 emocí, je o 5 px vyšší. Scény s oběma postavami: `output/ondra/sceny.png`, `chuze-spolu.gif`.
+- **Ondra** – `src/ondra.py`: vysoké čelo s kouty, krátké rozcuchané tmavě blond vlasy, protáhlý obličej, bez brýlí, hlavní outfit tmavé sako + bílá košile + béžové chinos; dále cyklo, oblek, svetr. Stejný engine, 9 emocí, je o 5 px vyšší. Scény s oběma postavami: `output/ondra/sceny.png`, `chuze-spolu.gif`.
 
 ## Verze Sabriely
 - `src/v4.py` – aktuální model: menší hlava, tenké rovné tmavé mikádo po ramena, 9 emocí (úsměv, smích, klid, překvapení, pusa, smutek, pláč, zamračená, vztek), hlavní herní outfit (černý crop top + asymetrická minisukně + Vansky) a další outfity.
