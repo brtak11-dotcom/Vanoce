@@ -1,0 +1,341 @@
+"""v2: prettier 64x128 character model (long wavy hair, detailed eyes, fuller lips, new outfits).
+Same part-based approach as v1: every pose/outfit/scene reuses one model, so continuity holds."""
+import math, os
+import numpy as np
+from PIL import Image, ImageDraw
+from hd import (sc_pracovna, sc_park, sc_kancelar, sc_dest, sc_noc, up, hexc, thick, SW, SH)
+
+OUT = "/mnt/project-files/pixel-postava/v2/"
+CW, CH = 64, 128
+OUTLINE = hexc('#22161a')
+
+MAT = {
+    'hair':  ('#3d2820', '#25160f', '#6e4a36', '#140b08'),
+    'skin':  ('#f3cdb2', '#dda68b', '#fde3cf', '#a8664f'),
+    'shoe':  ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e'),
+}
+OUTFITS = {
+    'pruhy':  {'top': ('#f0ebe0', '#cfc8ba', '#fffdf6', '#6b6559'), 'pants': ('#2a2a30', '#1b1b20', '#3d3d46', '#0c0c10'),
+               'kind': 'stripes', 'sleeve': 0.45, 'hem': 74, 'shoe': ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e')},
+    'rolak':  {'top': ('#2b2a30', '#1b1a1f', '#44424c', '#0c0b0e'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
+               'kind': 'turtleneck', 'sleeve': 1.0, 'hem': 82, 'shoe': ('#3b2b26', '#2a1d19', '#5a443b', '#140d0b')},
+    'svetr':  {'top': ('#ece6da', '#cdc5b6', '#fbf8f1', '#7a7264'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
+               'kind': 'knit', 'sleeve': 1.0, 'hem': 84, 'shoe': ('#c49a72', '#9c7654', '#dcb894', '#4a3322')},
+    'mikina': {'top': ('#b8bcc0', '#959a9f', '#d3d6d9', '#5d6166'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
+               'kind': 'hoodie', 'sleeve': 1.0, 'hem': 84, 'shoe': ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e')},
+    'kosile': {'top': ('#6f8fca', '#5673aa', '#8eaadc', '#2e3f66'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
+               'kind': 'shirt', 'sleeve': 1.0, 'hem': 80, 'shoe': ('#3b2b26', '#2a1d19', '#5a443b', '#140d0b')},
+}
+
+POSES = {
+    'stoji': dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(47, 80), bob=0),
+    'krokA': dict(lf=(26, 117), rf=(38, 121), lh=(19, 79), rh=(45, 81), bob=-1),
+    'krokB': dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(47, 80), bob=0),
+    'krokC': dict(lf=(26, 121), rf=(38, 117), lh=(19, 81), rh=(45, 79), bob=-1),
+    'mava':  dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(55, 30), bob=0),
+    'ukazuje': dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(40, 50), bob=0),
+}
+
+
+def mask(fn):
+    m = Image.new('L', (CW, CH), 0); fn(ImageDraw.Draw(m)); return np.array(m) > 127
+
+
+def wavy_side(x0, y0, y1, amp, out, phase=0.0):
+    """points down one side of a wavy lock; `out` widens it below the shoulders."""
+    pts = []
+    for y in range(y0, y1 + 1, 2):
+        spread = out * max(0, (y - 44) / 30) if y > 44 else 0
+        pts.append((x0 + amp * math.sin(y / 4.2 + phase) + spread, y))
+    return pts
+
+
+def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
+    o = OUTFITS[outfit]; P = POSES[pose]; by = P['bob']
+    mats = dict(MAT); mats['top'] = o['top']; mats['pants'] = o['pants']; mats['shoe'] = o['shoe']
+    parts = []
+    sh_l, sh_r = (20, 48 + by), (44, 48 + by)
+    hair_end = 78 + by
+
+    def hb(d):
+        d.ellipse([14, 2 + by, 50, 36 + by], fill=255)
+        left = wavy_side(15, 16 + by, hair_end, 0.8, -1)
+        right = wavy_side(49, 16 + by, hair_end, 0.8, 1, 1.5)
+        tips = [(right[-1][0] - 3, hair_end + 2), (40, hair_end - 1), (36, hair_end + 2), (32, hair_end), (28, hair_end + 2),
+                (24, hair_end - 1), (left[-1][0] + 3, hair_end + 2)]
+        d.polygon(left + tips[::-1][::-1] if False else right + tips + left[::-1], fill=255)
+    parts.append(('hair_back', 'hair', mask(hb)))
+
+    def legs(d):
+        d.rectangle([21, 78 + by, 43, 90 + by], fill=255)
+        thick(d, (27, 84 + by), P['lf'], 11, 7); thick(d, (37, 84 + by), P['rf'], 11, 7)
+    parts.append(('legs', 'pants', mask(legs)))
+    parts.append(('shoes', 'shoe', mask(lambda d: [d.ellipse([f[0] - 5, f[1] - 2, f[0] + 5, f[1] + 4], fill=255) for f in (P['lf'], P['rf'])])))
+    hem = o['hem']
+    if o['kind'] == 'stripes':  # crop top shows a strip of tummy
+        parts.append(('belly', 'skin', mask(lambda d: d.rectangle([22, hem - 2 + by, 42, 79 + by], fill=255))))
+    parts.append(('torso', 'top', mask(lambda d: d.polygon(
+        [(22, 44 + by), (42, 44 + by), (46, 48 + by), (45, 58 + by), (43, 66 + by), (44, hem - 3 + by), (42, hem + by),
+         (22, hem + by), (20, hem - 3 + by), (21, 66 + by), (19, 58 + by), (18, 48 + by)], fill=255))))
+    neck_top = 36
+    parts.append(('neck', 'skin', mask(lambda d: d.rectangle([28, neck_top + by, 36, 46 + by], fill=255))))
+    if o['kind'] == 'turtleneck':
+        parts.append(('collar', 'top', mask(lambda d: d.rounded_rectangle([26, 39 + by, 38, 47 + by], 2, fill=255))))
+    parts.append(('face', 'hair' if back else 'skin', mask(lambda d: (
+        d.ellipse([19, 9 + by, 45, 41 + by], fill=255),
+        d.polygon([(21, 30 + by), (43, 30 + by), (38, 41 + by), (32, 43 + by), (26, 41 + by)], fill=255)))))
+
+    def seg(h, s, frac):
+        dx, dy = h[0] - s[0], h[1] - s[1]; L = math.hypot(dx, dy)
+        return (s[0] + dx * frac, s[1] + dy * frac), (h[0] - dx / L * 4, h[1] - dy / L * 4)
+    def forearms(d):
+        for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
+            thick(d, s, h, 7, 5); d.ellipse([h[0] - 3, h[1] - 3, h[0] + 3, h[1] + 3], fill=255)
+    parts.append(('hands', 'skin', mask(forearms)))
+    def sleeves(d):
+        for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
+            m, e = seg(h, s, o['sleeve'])
+            end = m if o['sleeve'] < 1 else e
+            thick(d, s, end, 9, 8 if o['sleeve'] < 1 else 6)
+    parts.append(('arms', 'top', mask(sleeves)))
+
+    if back:
+        parts.append(('hair_front', 'hair', mask(lambda d: d.polygon(
+            [(16, 14 + by)] + wavy_side(15, 16 + by, hair_end, 1.2, -3)[1:] + [(32, hair_end + 1)]
+            + wavy_side(49, 16 + by, hair_end, 1.2, 3, 1.5)[::-1][:-1] + [(48, 14 + by)], fill=255))))
+    else:
+        def hf(d):
+            # crown with a centre part
+            d.polygon([(18, 18 + by), (20, 12 + by), (25, 8 + by), (31, 7 + by), (33, 7 + by), (39, 8 + by), (44, 12 + by), (46, 18 + by),
+                       (48, 9 + by), (42, 3 + by), (32, 1 + by), (22, 3 + by), (16, 9 + by)], fill=255)
+            # left lock: frames the face, then waves over the shoulder to the chest
+            def lock(xin0, xin1, xo0, xo1, end, ph):
+                inner, outer = [], []
+                for y in range(12 + by, end + 1, 2):
+                    t = min(1, max(0, (y - 38 - by) / 16))
+                    wv = 0.9 * math.sin(y / 5.0 + ph) * (t > 0)
+                    inner.append((xin0 + (xin1 - xin0) * t + wv, y)); outer.append((xo0 + (xo1 - xo0) * t + wv, y))
+                return inner, outer
+            inner, outer = lock(22, 27, 16, 21, hair_end, 0.3)
+            d.polygon(inner + [(23, hair_end + 2)] + outer[::-1], fill=255)
+            inner, outer = lock(42, 37, 48, 43, hair_end - 3, 2.0)
+            d.polygon(inner + [(41, hair_end - 1)] + outer[::-1], fill=255)
+        parts.append(('hair_front', 'hair', mask(hf)))
+
+    lab = np.full((CH, CW), -1, int)
+    for i, (_, _, m) in enumerate(parts): lab[m] = i
+    names = [p[0] for p in parts]
+    img = np.zeros((CH, CW, 4), np.uint8)
+    for y in range(CH):
+        for x in range(CW):
+            i = lab[y, x]
+            if i < 0:
+                if any(0 <= y + dy < CH and 0 <= x + dx < CW and lab[y + dy, x + dx] >= 0 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                    img[y, x] = OUTLINE + (255,)
+                continue
+            name, mk, _ = parts[i]; base, shd, hi, line = [hexc(c) for c in mats[mk]]
+            c = base
+            if x + 2 >= CW or lab[y, x + 2] != i: c = shd
+            elif x - 1 >= 0 and lab[y, x - 1] != i and name != 'face': c = hi
+            if name == 'face' and not back and y >= 39 + by: c = shd
+            if name == 'neck' and y <= 42 + by: c = shd
+            if mk == 'hair':
+                w = x + 1.4 * math.sin(y / 6.0 + (0 if x < 32 else 1.5))
+                k = int(math.floor(w / 2)) % 4
+                if c == base and k == 0: c = shd
+                elif c == base and k == 2 and (y // 5) % 2 == 0 and y > 14 + by: c = hi
+                if y > 62 + by and c == base: c = hexc('#58392a')  # lighter ends (photo 5)
+                r = math.hypot(x - 32, (y - 19 - by) * 1.1)
+                if 12 <= r <= 13.6 and y < 15 + by and abs(x - 32) > 2: c = hexc('#8a5c42')  # crown sheen
+                if x in (31, 32) and 2 + by <= y <= 8 + by and not back: c = shd  # centre part
+            # cast shadow of the hair onto clothes/neck
+            if name in ('torso', 'arms', 'neck', 'collar', 'belly') and any(
+                    0 <= x + dx < CW and lab[y, x + dx] >= 0 and parts[lab[y, x + dx]][0] == 'hair_front' for dx in (-2, -1, 1, 2)):
+                c = shd
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                yy, xx = y + dy, x + dx
+                if 0 <= yy < CH and 0 <= xx < CW:
+                    j = lab[yy, xx]
+                    if 0 <= j < i and parts[j][1] != mk:
+                        c = line; break
+            if mk == 'top' and c in (base, hi, shd):
+                kind = o['kind']
+                if kind == 'stripes' and (y - by) % 4 in (0, 1):
+                    c = hexc('#1e1e24') if c != shd else hexc('#141418')
+                if kind == 'knit' and x % 2 == 0: c = tuple(max(0, v - 14) for v in c)
+                if kind == 'turtleneck' and name == 'collar' and (y - by) % 2 == 0: c = shd
+                if kind == 'shirt' and x % 3 == 0: c = tuple(min(255, v + 40) for v in c)
+                if kind == 'hoodie' and name == 'torso' and y >= hem - 2 + by: c = shd
+                if kind in ('knit', 'hoodie') and name == 'torso' and y >= hem - 2 + by: c = shd
+            if mk == 'pants' and o['kind'] == 'stripes' and (x + y) % 4 == 0 and (y // 2) % 2 == 0:
+                c = hexc('#55555f')  # little diamond print (photo 3)
+            img[y, x] = c + (255,)
+
+    def px(x, y, col, on=None):
+        y += by
+        if 0 <= x < CW and 0 <= y < CH and (on is None or (lab[y, x] >= 0 and names[lab[y, x]] in on)):
+            img[y, x] = hexc(col) + (255,)
+    CL = ('torso', 'arms')
+    k = o['kind']
+    if not back:
+        if k == 'hoodie':
+            for x in range(24, 41): px(x, 44, o['top'][2], CL)
+            for x in (26, 38): [px(x, y, o['top'][1], CL) for y in range(48, 58)]
+        if k == 'knit':  # V-neck
+            for i in range(5): px(29 + i, 45 + i // 2, o['top'][3], CL); px(35 - i, 45 + i // 2, o['top'][3], CL)
+            for (x, y) in [(30, 45), (31, 45), (32, 45), (33, 45), (34, 45), (31, 46), (32, 46), (33, 46), (32, 47)]: px(x, y, MAT['skin'][0], CL)
+        if k == 'shirt':
+            for (x, y) in [(27, 44), (28, 44), (29, 44), (28, 45), (29, 45), (30, 45), (29, 46), (30, 46), (31, 47),
+                           (37, 44), (36, 44), (35, 44), (36, 45), (35, 45), (34, 45), (35, 46), (34, 46), (33, 47)]:
+                px(x, y, '#e3ebf7', CL)
+            for y in range(50, 80, 7): px(32, y, '#dfe8f8', CL)
+        if k == 'stripes':
+            for x in range(28, 37): px(x, 44, '#1e1e24', CL)
+            px(30, 81, '#e9e2d4'); px(30, 82, '#e9e2d4'); px(34, 81, '#e9e2d4'); px(34, 82, '#e9e2d4'); px(30, 83, '#e9e2d4')  # drawstring
+    if k == 'shirt':
+        for (fx, fy) in [(24, 52), (38, 60), (28, 69), (41, 50), (45, 70)]:
+            px(fx, fy, '#e8c846', CL); px(fx + 1, fy, '#e8c846', CL)
+    # bracelet on the left wrist (photo 2)
+    lh, sl = P['lh'], sh_l
+    dx, dy = lh[0] - sl[0], lh[1] - sl[1]; L = math.hypot(dx, dy)
+    bx, byy = int(round(lh[0] - dx / L * 6)), int(round(lh[1] - dy / L * 6))
+    for t in (-2, -1, 0, 1, 2):
+        yy, xx = byy, bx + t
+        if 0 <= xx < CW and lab[yy, xx] >= 0 and names[lab[yy, xx]] == 'hands': img[yy, xx] = hexc('#f0d9c9' if t % 2 else '#e8b8b0') + (255,)
+
+    if not back:
+        Ln = '#1c1216'; W = '#f6f7fb'; I1 = '#9cc0e2'; I2 = '#5d87b6'; Pp = '#23283a'; brow = '#3c271f'
+        s = '#dda68b'; fr = '#e6b296'; bl = '#f0a99a'; U = '#c27a77'; Lw = '#e2958d'; Lh = '#f3b8ad'
+        b = {'usmev':   [(23, 20), (24, 19), (25, 19), (26, 19), (27, 19), (28, 20), (36, 20), (37, 19), (38, 19), (39, 19), (40, 19), (41, 20)],
+             'neutral': [(23, 20), (24, 19), (25, 19), (26, 19), (27, 19), (28, 19), (36, 19), (37, 19), (38, 19), (39, 19), (40, 19), (41, 20)],
+             'zamracena': [(23, 19), (24, 19), (25, 20), (26, 20), (27, 21), (28, 21), (36, 21), (37, 21), (38, 20), (39, 20), (40, 19), (41, 19)],
+             'smutek':  [(23, 21), (24, 21), (25, 20), (26, 20), (27, 19), (28, 19), (36, 19), (37, 19), (38, 20), (39, 20), (40, 21), (41, 21)],
+             'pusa':    None, 'prekvapeni': [(23, 19), (24, 18), (25, 18), (26, 18), (27, 18), (28, 19), (36, 19), (37, 18), (38, 18), (39, 18), (40, 18), (41, 19)]}
+        bb = b[expr] or b['usmev']
+        for (x, y) in bb: px(x, y, brow)
+        for (x, y) in bb[1:5] + bb[7:11]: px(x, y - 1 if expr == 'prekvapeni' else y, brow)
+        closed = expr == 'pusa'
+        for side, ex in ((-1, 24), (1, 36)):
+            outer = ex - 1 if side < 0 else ex + 5
+            if closed:
+                for x in range(ex, ex + 5): px(x, 25, Ln)
+                px(outer, 24, Ln)
+                continue
+            top = 22 if expr == 'prekvapeni' else 23
+            for x in range(ex, ex + 5): px(x, top, Ln)
+            px(outer, top, Ln); px(outer + side, top - 1, Ln)  # lash flick
+            rows = range(top + 1, 27) if expr != 'usmev' else range(top + 1, 26)
+            for y in rows:
+                px(ex, y, W); px(ex + 4, y, W)
+                px(ex + 1, y, I2); px(ex + 2, y, Pp if y == top + 1 else I1); px(ex + 3, y, I2)
+            px(ex + 2, top + 2, I2 if expr != 'usmev' else Pp)
+            px(ex + 1, top + 1, '#ffffff')  # catch-light
+            low = (max(rows) + 1)
+            for x in range(ex + 1, ex + 4): px(x, low, s)
+            if expr == 'zamracena':
+                for x in range(ex, ex + 5): px(x, top, Ln); px(x, top + 1, Ln if x in (ex, ex + 4) else '#2b3550')
+        # nose (light from the left)
+        px(33, 28, s); px(33, 29, s); px(30, 31, s); px(34, 31, s); px(31, 32, s); px(32, 32, s); px(33, 32, s)
+        px(31, 30, '#fde3cf')
+        # freckles + blush
+        for (x, y) in [(28, 29), (30, 28), (35, 28), (37, 29)]: px(x, y, fr)
+        for (x, y) in [(24, 30), (25, 30), (39, 30), (40, 30)]: px(x, y, bl)
+        # lips
+        if expr == 'usmev':
+            px(28, 34, U); px(36, 34, U)
+            for x in range(29, 36): px(x, 35, U)
+            for x in range(30, 35): px(x, 36, Lw)
+            px(31, 36, Lh)
+        elif expr == 'pusa':
+            for (x, y) in [(31, 34), (32, 34), (33, 34), (30, 35), (34, 35), (31, 36), (32, 36), (33, 36)]: px(x, y, U)
+            px(31, 35, Lw); px(32, 35, '#8a4a4a'); px(33, 35, Lw)
+        elif expr == 'prekvapeni':
+            for (x, y) in [(31, 34), (32, 34), (33, 34), (30, 35), (34, 35), (31, 37), (32, 37), (33, 37)]: px(x, y, U)
+            for (x, y) in [(31, 35), (32, 35), (33, 35), (31, 36), (32, 36), (33, 36)]: px(x, y, '#6b3838')
+        else:
+            sad = expr in ('smutek', 'zamracena')
+            for x in range(30, 35): px(x, 34, U)
+            for x in range(30, 35): px(x, 35, Lw)
+            px(31, 35, Lh)
+            if sad: px(29, 35, U); px(35, 35, U)
+        px(44, 33, '#e6d39a')  # earring
+
+    im = Image.fromarray(img, 'RGBA')
+    if tint:
+        r, g, bch, a = im.split()
+        im = Image.merge('RGBA', [ch.point(lambda v, t=t: int(v * t)) for ch, t in zip((r, g, bch), tint)] + [a])
+    return im
+
+
+def place(bg, spr, x, feet_y):
+    bg = bg.copy(); d = ImageDraw.Draw(bg)
+    gx = min(max(x + 32, 0), SW - 1)
+    col = tuple(int(v * 0.68) for v in bg.getpixel((gx, min(feet_y + 1, SH - 1))))
+    d.ellipse([x + 16, feet_y - 3, x + 48, feet_y + 3], fill=col)
+    bg.paste(spr, (x, feet_y - 125), spr)
+    return bg
+
+
+def portrait(outfit, expr, size=48):
+    return build(outfit, expr).crop((8, 0, 56, 48))
+
+
+def dialog(bg, spr_kw, x, fy, text_lines, tint=None):
+    """scene + RPG-style dialogue box with the face portrait from the very same model."""
+    im = place(bg, build(tint=tint, **spr_kw), x, fy)
+    d = ImageDraw.Draw(im)
+    d.rectangle([6, 160, SW - 7, SH - 7], fill=(24, 22, 34)); d.rectangle([6, 160, SW - 7, SH - 7], outline=(236, 226, 206))
+    d.rectangle([8, 162, SW - 9, SH - 9], outline=(110, 96, 120))
+    p = portrait(spr_kw.get('outfit', 'svetr'), spr_kw.get('expr', 'usmev'))
+    d.rectangle([12, 166, 12 + 49, 166 + 49], fill=(60, 50, 74))
+    im.paste(p, (13, 167), p)
+    for i, t in enumerate(text_lines): d.text((70, 170 + i * 12), t, fill=(240, 236, 226))
+    return im
+
+
+if __name__ == '__main__':
+    os.makedirs(OUT, exist_ok=True)
+    outfits = list(OUTFITS)
+    exprs = ['usmev', 'neutral', 'zamracena', 'smutek', 'prekvapeni', 'pusa']
+    # model sheet: each outfit front, back, wave, point
+    sw = 4
+    cols = 4
+    ms = Image.new('RGB', (len(outfits) * cols * (CW * sw) + 32, CH * sw + 32), (238, 233, 224))
+    for oi, o in enumerate(outfits):
+        for ci, s in enumerate([build(o), build(o, back=True), build(o, pose='mava'), build(o, 'zamracena', 'ukazuje')]):
+            u = up(s, sw); ms.paste(u, (16 + (oi * cols + ci) * CW * sw, 16), u)
+    ms = ms.resize((ms.width // 2, ms.height // 2), Image.NEAREST)
+    ms.save(OUT + "model-sheet.png")
+    # big front view
+    hero = Image.new('RGB', (3 * CW * 6 + 64, CH * 6 + 32), (238, 233, 224))
+    for i, o in enumerate(['svetr', 'pruhy', 'rolak']):
+        u = up(build(o), 6); hero.paste(u, (16 + i * (CW * 6 + 16), 16), u)
+    hero.save(OUT + "postava-velka.png")
+    # expressions
+    fc = Image.new('RGB', (len(exprs) * (48 * 7 + 12) + 12, 48 * 7 + 24), (238, 233, 224))
+    for i, e in enumerate(exprs):
+        f = up(portrait('rolak', e), 7); fc.paste(f, (12 + i * (48 * 7 + 12), 12), f)
+    fc.save(OUT + "vyrazy.png")
+    # scenes
+    S = [(sc_pracovna, dict(outfit='mikina', expr='usmev'), 150, 184),
+         (sc_park, dict(outfit='pruhy', expr='usmev', pose='mava'), 120, 200),
+         (sc_kancelar, dict(outfit='kosile', expr='zamracena', pose='ukazuje'), 120, 196),
+         (sc_dest, dict(outfit='rolak', expr='smutek'), 170, 204),
+         (sc_noc, dict(outfit='svetr', expr='prekvapeni'), 150, 200),
+         (sc_noc, dict(outfit='svetr', back=True), 150, 200)]
+    tiles = []
+    for fn, kw, x, fy in S:
+        bg, t = fn(); tiles.append(up(place(bg, build(tint=t, **kw), x, fy), 2))
+    tw, th = tiles[0].size
+    sheet = Image.new('RGB', (3 * tw + 64, 2 * th + 48), (20, 20, 24))
+    for i, t in enumerate(tiles): sheet.paste(t, (16 + (i % 3) * (tw + 16), 16 + (i // 3) * (th + 16)))
+    sheet.save(OUT + "sceny.png")
+    bg, _ = sc_park()
+    up(dialog(bg, dict(outfit='pruhy', expr='usmev'), 200, 150, ["Ahoj! Tohle je dialogove okno.", "Portret je vyrez ze stejneho modelu,", "takze sedi s postavou ve hre."]), 3).save(OUT + "dialog.png")
+    # walk gif
+    fr = []
+    for t in range(48):
+        p = ['krokA', 'krokB', 'krokC', 'krokB'][t % 4]
+        fr.append(up(place(bg, build('pruhy', 'pusa' if t in (22, 23) else 'usmev', p), -60 + t * 8, 200), 2).convert('P', palette=Image.ADAPTIVE))
+    fr[0].save(OUT + "chuze.gif", save_all=True, append_images=fr[1:], duration=120, loop=0)
+    print('ok')
