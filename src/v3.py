@@ -28,12 +28,12 @@ OUTFITS = {
 }
 
 POSES = {
-    'stoji': dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(47, 80), bob=0),
+    'stoji': dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(46, 80), bob=0),
     'krokA': dict(lf=(26, 117), rf=(38, 121), lh=(19, 79), rh=(45, 81), bob=-1),
-    'krokB': dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(47, 80), bob=0),
+    'krokB': dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(46, 80), bob=0),
     'krokC': dict(lf=(26, 121), rf=(38, 117), lh=(19, 81), rh=(45, 79), bob=-1),
-    'mava':  dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(55, 30), bob=0),
-    'ukazuje': dict(lf=(27, 121), rf=(37, 121), lh=(17, 80), rh=(40, 50), bob=0),
+    'mava':  dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(55, 30), bob=0),
+    'ukazuje': dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(40, 50), bob=0),
 }
 
 
@@ -54,7 +54,7 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
     o = OUTFITS[outfit]; P = POSES[pose]; by = P['bob']
     mats = dict(MAT); mats['top'] = o['top']; mats['pants'] = o['pants']; mats['shoe'] = o['shoe']
     parts = []
-    sh_l, sh_r = (20, 48 + by), (44, 48 + by)
+    sh_l, sh_r = (21, 48 + by), (43, 48 + by)
     hair_end = 78 + by
 
     def hb(d):
@@ -73,17 +73,17 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
     parts.append(('shoes', 'shoe', mask(lambda d: [d.ellipse([f[0] - 5, f[1] - 2, f[0] + 5, f[1] + 4], fill=255) for f in (P['lf'], P['rf'])])))
     hem = o['hem']
     if o['kind'] == 'stripes':  # crop top shows a strip of tummy
-        parts.append(('belly', 'skin', mask(lambda d: d.rectangle([22, hem - 2 + by, 42, 79 + by], fill=255))))
+        parts.append(('belly', 'skin', mask(lambda d: d.rectangle([23, hem - 2 + by, 41, 79 + by], fill=255))))
     parts.append(('torso', 'top', mask(lambda d: d.polygon(
-        [(22, 44 + by), (42, 44 + by), (46, 48 + by), (45, 58 + by), (43, 66 + by), (44, hem - 3 + by), (42, hem + by),
-         (22, hem + by), (20, hem - 3 + by), (21, 66 + by), (19, 58 + by), (18, 48 + by)], fill=255))))
+        [(23, 44 + by), (41, 44 + by), (45, 48 + by), (44, 58 + by), (42, 66 + by), (43, hem - 3 + by), (41, hem + by),
+         (23, hem + by), (21, hem - 3 + by), (22, 66 + by), (20, 58 + by), (19, 48 + by)], fill=255))))
     neck_top = 36
-    parts.append(('neck', 'skin', mask(lambda d: d.rectangle([28, neck_top + by, 36, 46 + by], fill=255))))
+    parts.append(('neck', 'skin', mask(lambda d: d.rectangle([29, neck_top + by, 35, 46 + by], fill=255))))
     if o['kind'] == 'turtleneck':
         parts.append(('collar', 'top', mask(lambda d: d.rounded_rectangle([26, 39 + by, 38, 47 + by], 2, fill=255))))
     parts.append(('face', 'hair' if back else 'skin', mask(lambda d: (
-        d.ellipse([19, 9 + by, 45, 41 + by], fill=255),
-        d.polygon([(20, 28 + by), (44, 28 + by), (42, 36 + by), (38, 41 + by), (34, 43 + by), (30, 43 + by), (26, 41 + by), (22, 36 + by)], fill=255)))))
+        d.ellipse([21, 9 + by, 43, 37 + by], fill=255),
+        d.polygon([(21, 24 + by), (43, 24 + by), (42, 31 + by), (40, 36 + by), (37, 40 + by), (34, 42 + by), (30, 42 + by), (27, 40 + by), (24, 36 + by), (22, 31 + by)], fill=255)))))
 
     def seg(h, s, frac):
         dx, dy = h[0] - s[0], h[1] - s[1]; L = math.hypot(dx, dy)
@@ -116,9 +116,9 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
                     wv = 0.9 * math.sin(y / 5.0 + ph) * (t > 0)
                     inner.append((xin0 + (xin1 - xin0) * t + wv, y)); outer.append((xo0 + (xo1 - xo0) * t + wv, y))
                 return inner, outer
-            inner, outer = lock(22, 27, 16, 21, hair_end, 0.3)
+            inner, outer = lock(21, 27, 15, 21, hair_end, 0.3)
             d.polygon(inner + [(23, hair_end + 2)] + outer[::-1], fill=255)
-            inner, outer = lock(42, 37, 48, 43, hair_end - 3, 2.0)
+            inner, outer = lock(43, 37, 49, 43, hair_end - 3, 2.0)
             d.polygon(inner + [(41, hair_end - 1)] + outer[::-1], fill=255)
         parts.append(('hair_front', 'hair', mask(hf)))
 
@@ -137,7 +137,7 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
             c = base
             if x + 2 >= CW or lab[y, x + 2] != i: c = shd
             elif x - 1 >= 0 and lab[y, x - 1] != i and name != 'face': c = hi
-            if name == 'face' and not back and y >= 39 + by: c = shd
+            if name == 'face' and not back and (y >= 40 + by or (y >= 33 + by and (lab[y, x + 2] != i if x + 2 < CW else True))): c = shd
             if name == 'neck' and y <= 42 + by: c = shd
             if mk == 'hair':
                 w = x + 1.4 * math.sin(y / 6.0 + (0 if x < 32 else 1.5))
@@ -276,7 +276,7 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
             px(31, 36, Lh); px(32, 36, Lh)
             for x in range(30, 35): px(x, 37, '#e8b09f')                           # lower-lip shadow
             if sad: px(29, 36, LL); px(35, 36, LL)
-        px(44, 33, '#e6d39a')  # earring
+        px(43, 33, '#e6d39a')  # earring
 
     im = Image.fromarray(img, 'RGBA')
     if tint:
