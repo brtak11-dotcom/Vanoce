@@ -23,8 +23,11 @@ OUTFITS = {
                'kind': 'knit', 'sleeve': 1.0, 'hem': 78, 'shoe': ('#c49a72', '#9c7654', '#dcb894', '#4a3322')},
     'mikina': {'top': ('#b8bcc0', '#959a9f', '#d3d6d9', '#5d6166'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
                'kind': 'hoodie', 'sleeve': 1.0, 'hem': 78, 'shoe': ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e')},
+    'hlavni': {'top': ('#25232a', '#16151a', '#3a3740', '#08070a'), 'pants': ('#222026', '#141317', '#38353e', '#08070a'),
+               'kind': 'croptop', 'sleeve': 0, 'hem': 66, 'bare_legs': True, 'white_sole': True,
+               'shoe': ('#1e1e22', '#121215', '#3a3a40', '#08080a')},
     'cyklo':  {'top': ('#f5e9eb', '#dcc6ca', '#ffffff', '#8a5a62'), 'pants': ('#27242c', '#18161c', '#3a3640', '#0b0a0d'),
-               'kind': 'jersey', 'sleeve': 0.42, 'hem': 74, 'shorts': True, 'shoe': ('#1e1e22', '#121215', '#3a3a40', '#08080a')},
+               'kind': 'jersey', 'sleeve': 0.42, 'hem': 74, 'shorts': True, 'white_sole': True, 'shoe': ('#1e1e22', '#121215', '#3a3a40', '#08080a')},
     'kosile': {'top': ('#6f8fca', '#5673aa', '#8eaadc', '#2e3f66'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
                'kind': 'shirt', 'sleeve': 1.0, 'hem': 74, 'shoe': ('#3b2b26', '#2a1d19', '#5a443b', '#140d0b')},
 }
@@ -52,12 +55,12 @@ def wavy_side(x0, y0, y1, amp, out, phase=0.0):
     return pts
 
 
-def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
+def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
     o = OUTFITS[outfit]; P = POSES[pose]; by = P['bob']
     mats = dict(MAT); mats['top'] = o['top']; mats['pants'] = o['pants']; mats['shoe'] = o['shoe']
     parts = []
     sh_l, sh_r = (21, 48 + by), (43, 48 + by)
-    hair_end = 57 + by
+    hair_end = 45 + by
 
     def hb(d):
         d.ellipse([16, 8 + by, 48, 40 + by], fill=255)
@@ -71,10 +74,12 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
     def legs(d):
         d.rectangle([22, 70 + by, 42, 80 + by], fill=255)
         thick(d, (27, 80 + by), P['lf'], 9, 6); thick(d, (37, 80 + by), P['rf'], 9, 6)
-    parts.append(('legs', 'pants', mask(legs)))
+    parts.append(('legs', 'skin' if o.get('bare_legs') else 'pants', mask(legs)))
     parts.append(('shoes', 'shoe', mask(lambda d: [d.ellipse([f[0] - 5, f[1] - 2, f[0] + 5, f[1] + 4], fill=255) for f in (P['lf'], P['rf'])])))
+    if o.get('bare_legs'):  # asymmetric wrap mini skirt (main outfit)
+        parts.append(('skirt', 'pants', mask(lambda d: d.polygon([(22, 67 + by), (42, 67 + by), (44, 86 + by), (41, 94 + by), (31, 89 + by), (21, 87 + by)], fill=255))))
     hem = o['hem']
-    if o['kind'] == 'stripes':  # crop top shows a strip of tummy
+    if o['kind'] in ('stripes', 'croptop'):  # crop top shows a strip of tummy
         parts.append(('belly', 'skin', mask(lambda d: d.rectangle([23, hem - 2 + by, 41, hem + 3 + by], fill=255))))
     parts.append(('torso', 'top', mask(lambda d: d.polygon(
         [(23, 44 + by), (41, 44 + by), (45, 48 + by), (44, 58 + by), (42, 66 + by), (43, hem - 3 + by), (41, hem + by),
@@ -83,6 +88,8 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
     parts.append(('neck', 'skin', mask(lambda d: d.rectangle([29, neck_top + by, 35, 46 + by], fill=255))))
     if o['kind'] == 'turtleneck':
         parts.append(('collar', 'top', mask(lambda d: d.rounded_rectangle([26, 39 + by, 38, 47 + by], 2, fill=255))))
+    if o['kind'] == 'croptop':  # mock neck
+        parts.append(('collar', 'top', mask(lambda d: d.rounded_rectangle([27, 41 + by, 37, 47 + by], 1, fill=255))))
     parts.append(('face', 'hair' if back else 'skin', mask(lambda d: (
         d.ellipse([22, 15 + by, 42, 37 + by], fill=255),
         d.polygon([(22, 27 + by), (42, 27 + by), (41, 33 + by), (39, 37 + by), (36, 40 + by), (34, 41 + by), (30, 41 + by), (28, 40 + by), (25, 37 + by), (23, 33 + by)], fill=255)))))
@@ -99,7 +106,7 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
             m, e = seg(h, s, o['sleeve'])
             end = m if o['sleeve'] < 1 else e
             thick(d, s, end, 9, 8 if o['sleeve'] < 1 else 6)
-    parts.append(('arms', 'top', mask(sleeves)))
+    if o['sleeve'] > 0: parts.append(('arms', 'top', mask(sleeves)))
 
     if back:
         parts.append(('hair_front', 'hair', mask(lambda d: d.polygon(
@@ -118,10 +125,10 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
                     wv = 0
                     inner.append((xin0 + (xin1 - xin0) * t + wv, y)); outer.append((xo0 + (xo1 - xo0) * t + wv, y))
                 return inner, outer
-            inner, outer = lock(22, 25, 16, 18, hair_end, 0.3)
-            d.polygon(inner + [(23, hair_end + 1)] + outer[::-1], fill=255)
-            inner, outer = lock(42, 39, 48, 46, hair_end, 2.0)
-            d.polygon(inner + [(41, hair_end + 1)] + outer[::-1], fill=255)
+            inner, outer = lock(22, 23, 16, 17, hair_end, 0.3)
+            d.polygon(inner + [(25, hair_end), (24, hair_end + 2), (18, hair_end + 2)] + outer[::-1], fill=255)
+            inner, outer = lock(42, 41, 48, 47, hair_end, 2.0)
+            d.polygon(inner + [(39, hair_end), (40, hair_end + 2), (46, hair_end + 2)] + outer[::-1], fill=255)
         parts.append(('hair_front', 'hair', mask(hf)))
 
     lab = np.full((CH, CW), -1, int)
@@ -164,6 +171,7 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
                 kind = o['kind']
                 if kind == 'stripes' and (y - by) % 4 in (0, 1):
                     c = hexc('#1e1e24') if c != shd else hexc('#141418')
+                if kind == 'croptop' and x % 2 == 0: c = tuple(max(0, v - 10) for v in c)
                 if kind == 'knit' and x % 2 == 0: c = tuple(max(0, v - 14) for v in c)
                 if kind == 'turtleneck' and name == 'collar' and (y - by) % 2 == 0: c = shd
                 if kind == 'jersey':
@@ -178,7 +186,7 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
                 sb, ss, sh2, sl = [hexc(v) for v in MAT['skin']]
                 c = {base: sb, shd: ss, hi: sh2, line: sl}.get(c, sb)
                 if y == 99 + by: c = sl
-            if mk == 'shoe' and o['kind'] == 'jersey' and y >= max(P['lf'][1], P['rf'][1]) + 2: c = hexc('#f2f2f2')  # white sole
+            if mk == 'shoe' and o.get('white_sole') and y >= max(P['lf'][1], P['rf'][1]) + 2: c = hexc('#f2f2f2')  # white sole
             if mk == 'pants' and o['kind'] == 'stripes' and (x + y) % 4 == 0 and (y // 2) % 2 == 0:
                 c = hexc('#55555f')  # little diamond print (photo 3)
             img[y, x] = c + (255,)
@@ -219,7 +227,7 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
         Ln = '#1a1014'; W = '#eef0f3'; I1 = '#a3c0d8'; I2 = '#7393b4'; Rg = '#4f6a88'; Pp = '#1f2433'; brow = '#2e1d17'
         s = '#d99c84'; s2 = '#e8b49c'; fr = '#e2ae94'; bl = '#eea595'; U = '#cf8a86'; Lw = '#e4a49d'; Lh = '#f4c2b8'; LL = '#a8625f'
         shapes = {'neutral': (0, 0, 0), 'usmev': (0, 0, 0), 'zamracena': (1, 0, -1), 'smutek': (-1, 0, 1),
-                  'prekvapeni': (-1, -1, -1), 'pusa': (0, 0, 0)}
+                  'prekvapeni': (-1, -1, -1), 'pusa': (0, 0, 0), 'smich': (-1, -1, -1), 'placka': (-2, -1, 1), 'vztek': (2, 1, -1)}
         i0, m0, o0 = shapes[expr]
         # brows: straight, dark, close to the eyes
         for side in (-1, 1):
@@ -237,6 +245,22 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
                 for x in range(ex, ex + 5): px(x, 26, Ln)
                 px(outer, 25, Ln)
                 continue
+            if expr == 'smich':                                      # happy closed arcs
+                for (x, y) in [(ex, 27), (ex + 1, 26), (ex + 2, 26), (ex + 3, 26), (ex + 4, 27)]: px(x, y, Ln)
+                px(outer, 26, Ln)
+                continue
+            if expr == 'placka':                                     # squeezed shut + tears
+                for x in range(ex, ex + 5): px(x, 26, Ln)
+                px(ex + 1, 27, Ln) if side < 0 else px(ex + 3, 27, Ln)
+                px(outer, 27, Ln)
+                T, Th = '#8fc9ee', '#d8f0ff'
+                tx = ex + 3 if side < 0 else ex + 1
+                for k, y in enumerate(range(28, 36)):
+                    xx = tx + (0 if k < 3 else (-side if k < 6 else -2 * side)) * 0
+                    xx = tx - side * (k // 3)
+                    px(xx, y, Th if k % 3 == 0 else T)
+                px(tx - side * 2, 36, T); px(tx - side * 2, 37, Th)
+                continue
             for x in range(ex, ex + 5): px(x, top, Ln)               # upper lid + lashes
             px(outer, top, Ln); px(outer + side, top - 1, Ln)        # outer flick
             r1, r2 = top + 1, top + 2
@@ -251,8 +275,11 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
                 px(ex + 1, r1, '#ffffff') if side < 0 else px(ex + 1, r1, '#ffffff')   # catch-light
                 if expr == 'prekvapeni':
                     px(ex, r2, W); px(ex + 4, r2, W)
-                if expr == 'zamracena':
+                if expr in ('zamracena', 'vztek'):
                     for x in range(ex, ex + 5): px(x, r1, Ln if x in (ex, ex + 4) else Rg)
+                if expr == 'vztek':
+                    px(ex + 4 if side < 0 else ex, top, '#4a3128') if False else None
+                    for x in range(ex, ex + 5): px(x, r2 + 1, s)
         # nose: straight bridge, soft rounded tip
         for y in range(28, 31): px(33, y, s2)
         px(33, 31, s); px(31, 31, '#fde6d6'); px(30, 32, s); px(34, 32, s); px(31, 32, s2); px(32, 32, s); px(33, 32, s2)
@@ -263,6 +290,30 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
             for x in range(29, 36): px(x, 35, LL)
             for x in range(30, 35): px(x, 36, Lw)
             px(31, 36, Lh); px(32, 36, Lh)
+        elif expr == 'smich':
+            for x in range(28, 37): px(x, 34, LL)
+            px(28, 35, LL); px(36, 35, LL)
+            for x in range(29, 36): px(x, 35, '#fbf7f2')            # teeth
+            px(29, 36, LL); px(35, 36, LL)
+            for x in range(30, 35): px(x, 36, '#6b3036')
+            px(31, 36, '#d0707a'); px(32, 36, '#d0707a'); px(33, 36, '#c0606a')   # tongue
+            for x in range(30, 35): px(x, 37, LL)
+            for (x, y) in [(23, 32), (24, 32), (25, 32), (39, 32), (40, 32), (41, 32)]: px(x, y, '#ef9f92')
+        elif expr == 'placka':
+            for x in range(30, 35): px(x, 34, LL)
+            px(29, 35, LL); px(35, 35, LL); px(28, 36, LL); px(36, 36, LL)
+            for x in range(30, 35): px(x, 35, '#5e3030')
+            for x in range(29, 36): px(x, 36, '#5e3030')
+            for x in range(30, 35): px(x, 37, LL)
+            for (x, y) in [(23, 31), (24, 31), (25, 31), (39, 31), (40, 31), (41, 31), (24, 32), (40, 32), (32, 31), (33, 31)]: px(x, y, '#ee9c8f')
+        elif expr == 'vztek':
+            for x in range(29, 36): px(x, 34, LL)
+            px(29, 35, LL); px(35, 35, LL)
+            for x in range(30, 35): px(x, 35, '#fbf7f2')
+            px(32, 35, '#d9d2ca')
+            for x in range(29, 36): px(x, 36, LL)
+            px(28, 36, LL); px(36, 36, LL)
+            for (x, y) in [(24, 32), (25, 32), (39, 32), (40, 32)]: px(x, y, '#e8857a')
         elif expr in ('pusa', 'prekvapeni'):
             for (x, y) in [(31, 34), (32, 34), (33, 34), (30, 35), (34, 35), (31, 36), (32, 36), (33, 36)]: px(x, y, U)
             px(31, 35, Lw if expr == 'pusa' else '#5e3030'); px(32, 35, LL if expr == 'pusa' else '#5e3030'); px(33, 35, Lw if expr == 'pusa' else '#5e3030')
@@ -311,7 +362,7 @@ def dialog(bg, spr_kw, x, fy, text_lines, tint=None):
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     outfits = list(OUTFITS)
-    exprs = ['usmev', 'neutral', 'zamracena', 'smutek', 'prekvapeni', 'pusa']
+    exprs = ['usmev', 'smich', 'neutral', 'prekvapeni', 'pusa', 'smutek', 'placka', 'zamracena', 'vztek']
     # model sheet: each outfit front, back, wave, point
     sw = 4
     cols = 4
@@ -323,21 +374,25 @@ if __name__ == '__main__':
     ms.save(OUT + "model-sheet.png")
     # big front view
     hero = Image.new('RGB', (4 * CW * 6 + 80, CH * 6 + 32), (238, 233, 224))
-    for i, o in enumerate(['cyklo', 'svetr', 'pruhy', 'rolak']):
+    for i, o in enumerate(['hlavni', 'cyklo', 'svetr', 'pruhy']):
         u = up(build(o), 6); hero.paste(u, (16 + i * (CW * 6 + 16), 16), u)
     hero.save(OUT + "postava-velka.png")
     # expressions
-    fc = Image.new('RGB', (len(exprs) * (48 * 7 + 12) + 12, 48 * 7 + 24), (238, 233, 224))
+    pw = 44 * 6 + 12
+    fc = Image.new('RGB', (5 * pw + 12, 2 * (pw + 24) + 12), (238, 233, 224)); dd = ImageDraw.Draw(fc)
+    names_cz = {'usmev': 'usmev', 'smich': 'smich', 'neutral': 'klid', 'prekvapeni': 'prekvapeni', 'pusa': 'pusa',
+                'smutek': 'smutek', 'placka': 'plac', 'zamracena': 'zamracena', 'vztek': 'vztek'}
     for i, e in enumerate(exprs):
-        f = up(portrait('svetr', e), 7); fc.paste(f, (12 + i * (48 * 7 + 12), 12), f)
+        f = up(portrait('hlavni', e), 6); x0, y0 = 12 + (i % 5) * pw, 12 + (i // 5) * (pw + 24)
+        fc.paste(f, (x0, y0), f); dd.text((x0 + 4, y0 + f.height + 4), names_cz[e], fill=(60, 50, 50))
     fc.save(OUT + "vyrazy.png")
     # scenes
-    S = [(sc_pracovna, dict(outfit='mikina', expr='usmev'), 150, 184),
-         (sc_park, dict(outfit='cyklo', expr='usmev', pose='mava'), 120, 200),
+    S = [(sc_pracovna, dict(outfit='hlavni', expr='usmev'), 150, 184),
+         (sc_park, dict(outfit='hlavni', expr='smich', pose='mava'), 120, 200),
          (sc_kancelar, dict(outfit='kosile', expr='usmev', pose='ukazuje'), 120, 196),
-         (sc_dest, dict(outfit='rolak', expr='neutral'), 170, 204),
-         (sc_noc, dict(outfit='svetr', expr='prekvapeni'), 150, 200),
-         (sc_noc, dict(outfit='svetr', back=True), 150, 200)]
+         (sc_dest, dict(outfit='hlavni', expr='placka'), 170, 204),
+         (sc_noc, dict(outfit='hlavni', expr='prekvapeni'), 150, 200),
+         (sc_noc, dict(outfit='hlavni', back=True), 150, 200)]
     tiles = []
     for fn, kw, x, fy in S:
         bg, t = fn(); tiles.append(up(place(bg, build(tint=t, **kw), x, fy), 2))
@@ -346,11 +401,11 @@ if __name__ == '__main__':
     for i, t in enumerate(tiles): sheet.paste(t, (16 + (i % 3) * (tw + 16), 16 + (i // 3) * (th + 16)))
     sheet.save(OUT + "sceny.png")
     bg, _ = sc_park()
-    up(dialog(bg, dict(outfit='pruhy', expr='usmev'), 200, 150, ["Ahoj! Tohle je dialogove okno.", "Portret je vyrez ze stejneho modelu,", "takze sedi s postavou ve hre."]), 3).save(OUT + "dialog.png")
+    up(dialog(bg, dict(outfit='hlavni', expr='usmev'), 200, 150, ["Ahoj! Tohle je dialogove okno.", "Portret je vyrez ze stejneho modelu,", "takze sedi s postavou ve hre."]), 3).save(OUT + "dialog.png")
     # walk gif
     fr = []
     for t in range(48):
         p = ['krokA', 'krokB', 'krokC', 'krokB'][t % 4]
-        fr.append(up(place(bg, build('cyklo', 'pusa' if t in (22, 23) else 'usmev', p), -60 + t * 8, 200), 2).convert('P', palette=Image.ADAPTIVE))
+        fr.append(up(place(bg, build('hlavni', 'pusa' if t in (22, 23) else 'usmev', p), -60 + t * 8, 200), 2).convert('P', palette=Image.ADAPTIVE))
     fr[0].save(OUT + "chuze.gif", save_all=True, append_images=fr[1:], duration=120, loop=0)
     print('ok')
