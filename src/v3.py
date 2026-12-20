@@ -16,15 +16,17 @@ MAT = {
 }
 OUTFITS = {
     'pruhy':  {'top': ('#f0ebe0', '#cfc8ba', '#fffdf6', '#6b6559'), 'pants': ('#2a2a30', '#1b1b20', '#3d3d46', '#0c0c10'),
-               'kind': 'stripes', 'sleeve': 0.45, 'hem': 74, 'shoe': ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e')},
+               'kind': 'stripes', 'sleeve': 0.45, 'hem': 68, 'shoe': ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e')},
     'rolak':  {'top': ('#2b2a30', '#1b1a1f', '#44424c', '#0c0b0e'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
-               'kind': 'turtleneck', 'sleeve': 1.0, 'hem': 82, 'shoe': ('#3b2b26', '#2a1d19', '#5a443b', '#140d0b')},
+               'kind': 'turtleneck', 'sleeve': 1.0, 'hem': 76, 'shoe': ('#3b2b26', '#2a1d19', '#5a443b', '#140d0b')},
     'svetr':  {'top': ('#ece6da', '#cdc5b6', '#fbf8f1', '#7a7264'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
-               'kind': 'knit', 'sleeve': 1.0, 'hem': 84, 'shoe': ('#c49a72', '#9c7654', '#dcb894', '#4a3322')},
+               'kind': 'knit', 'sleeve': 1.0, 'hem': 78, 'shoe': ('#c49a72', '#9c7654', '#dcb894', '#4a3322')},
     'mikina': {'top': ('#b8bcc0', '#959a9f', '#d3d6d9', '#5d6166'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
-               'kind': 'hoodie', 'sleeve': 1.0, 'hem': 84, 'shoe': ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e')},
+               'kind': 'hoodie', 'sleeve': 1.0, 'hem': 78, 'shoe': ('#f1efea', '#c9c5bd', '#ffffff', '#6b665e')},
+    'cyklo':  {'top': ('#f5e9eb', '#dcc6ca', '#ffffff', '#8a5a62'), 'pants': ('#27242c', '#18161c', '#3a3640', '#0b0a0d'),
+               'kind': 'jersey', 'sleeve': 0.42, 'hem': 74, 'shorts': True, 'shoe': ('#1e1e22', '#121215', '#3a3a40', '#08080a')},
     'kosile': {'top': ('#6f8fca', '#5673aa', '#8eaadc', '#2e3f66'), 'pants': ('#3a4866', '#283350', '#50628a', '#151a28'),
-               'kind': 'shirt', 'sleeve': 1.0, 'hem': 80, 'shoe': ('#3b2b26', '#2a1d19', '#5a443b', '#140d0b')},
+               'kind': 'shirt', 'sleeve': 1.0, 'hem': 74, 'shoe': ('#3b2b26', '#2a1d19', '#5a443b', '#140d0b')},
 }
 
 POSES = {
@@ -67,13 +69,13 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
     parts.append(('hair_back', 'hair', mask(hb)))
 
     def legs(d):
-        d.rectangle([21, 78 + by, 43, 90 + by], fill=255)
-        thick(d, (27, 84 + by), P['lf'], 11, 7); thick(d, (37, 84 + by), P['rf'], 11, 7)
+        d.rectangle([22, 70 + by, 42, 80 + by], fill=255)
+        thick(d, (27, 80 + by), P['lf'], 9, 6); thick(d, (37, 80 + by), P['rf'], 9, 6)
     parts.append(('legs', 'pants', mask(legs)))
     parts.append(('shoes', 'shoe', mask(lambda d: [d.ellipse([f[0] - 5, f[1] - 2, f[0] + 5, f[1] + 4], fill=255) for f in (P['lf'], P['rf'])])))
     hem = o['hem']
     if o['kind'] == 'stripes':  # crop top shows a strip of tummy
-        parts.append(('belly', 'skin', mask(lambda d: d.rectangle([23, hem - 2 + by, 41, 79 + by], fill=255))))
+        parts.append(('belly', 'skin', mask(lambda d: d.rectangle([23, hem - 2 + by, 41, hem + 3 + by], fill=255))))
     parts.append(('torso', 'top', mask(lambda d: d.polygon(
         [(23, 44 + by), (41, 44 + by), (45, 48 + by), (44, 58 + by), (42, 66 + by), (43, hem - 3 + by), (41, hem + by),
          (23, hem + by), (21, hem - 3 + by), (22, 66 + by), (20, 58 + by), (19, 48 + by)], fill=255))))
@@ -164,9 +166,19 @@ def build(outfit='svetr', expr='usmev', pose='stoji', back=False, tint=None):
                     c = hexc('#1e1e24') if c != shd else hexc('#141418')
                 if kind == 'knit' and x % 2 == 0: c = tuple(max(0, v - 14) for v in c)
                 if kind == 'turtleneck' and name == 'collar' and (y - by) % 2 == 0: c = shd
+                if kind == 'jersey':
+                    n = math.sin(x * 0.55 + y * 0.31) + math.sin(y * 0.42 - x * 0.23 + 1.3) + 0.6 * math.sin(x * 1.3 - y * 0.9)
+                    if n > 0.9: c = hexc('#e8838f') if c != shd else hexc('#c96a76')
+                    elif n > 0.4: c = hexc('#f2b3ba') if c != shd else hexc('#d6979f')
+                    if name == 'torso' and x == 32 and y > 44 + by: c = hexc('#7a6e72')
                 if kind == 'shirt' and x % 3 == 0: c = tuple(min(255, v + 40) for v in c)
                 if kind == 'hoodie' and name == 'torso' and y >= hem - 2 + by: c = shd
                 if kind in ('knit', 'hoodie') and name == 'torso' and y >= hem - 2 + by: c = shd
+            if mk == 'pants' and o.get('shorts') and y > 98 + by:  # bare calves below cycling shorts
+                sb, ss, sh2, sl = [hexc(v) for v in MAT['skin']]
+                c = {base: sb, shd: ss, hi: sh2, line: sl}.get(c, sb)
+                if y == 99 + by: c = sl
+            if mk == 'shoe' and o['kind'] == 'jersey' and y >= max(P['lf'][1], P['rf'][1]) + 2: c = hexc('#f2f2f2')  # white sole
             if mk == 'pants' and o['kind'] == 'stripes' and (x + y) % 4 == 0 and (y // 2) % 2 == 0:
                 c = hexc('#55555f')  # little diamond print (photo 3)
             img[y, x] = c + (255,)
@@ -325,8 +337,8 @@ if __name__ == '__main__':
     ms = ms.resize((ms.width // 2, ms.height // 2), Image.NEAREST)
     ms.save(OUT + "model-sheet.png")
     # big front view
-    hero = Image.new('RGB', (3 * CW * 6 + 64, CH * 6 + 32), (238, 233, 224))
-    for i, o in enumerate(['svetr', 'pruhy', 'rolak']):
+    hero = Image.new('RGB', (4 * CW * 6 + 80, CH * 6 + 32), (238, 233, 224))
+    for i, o in enumerate(['cyklo', 'svetr', 'pruhy', 'rolak']):
         u = up(build(o), 6); hero.paste(u, (16 + i * (CW * 6 + 16), 16), u)
     hero.save(OUT + "postava-velka.png")
     # expressions
@@ -336,7 +348,7 @@ if __name__ == '__main__':
     fc.save(OUT + "vyrazy.png")
     # scenes
     S = [(sc_pracovna, dict(outfit='mikina', expr='usmev'), 150, 184),
-         (sc_park, dict(outfit='pruhy', expr='usmev', pose='mava'), 120, 200),
+         (sc_park, dict(outfit='cyklo', expr='usmev', pose='mava'), 120, 200),
          (sc_kancelar, dict(outfit='kosile', expr='zamracena', pose='ukazuje'), 120, 196),
          (sc_dest, dict(outfit='rolak', expr='smutek'), 170, 204),
          (sc_noc, dict(outfit='svetr', expr='prekvapeni'), 150, 200),
@@ -354,6 +366,6 @@ if __name__ == '__main__':
     fr = []
     for t in range(48):
         p = ['krokA', 'krokB', 'krokC', 'krokB'][t % 4]
-        fr.append(up(place(bg, build('pruhy', 'pusa' if t in (22, 23) else 'usmev', p), -60 + t * 8, 200), 2).convert('P', palette=Image.ADAPTIVE))
+        fr.append(up(place(bg, build('cyklo', 'pusa' if t in (22, 23) else 'usmev', p), -60 + t * 8, 200), 2).convert('P', palette=Image.ADAPTIVE))
     fr[0].save(OUT + "chuze.gif", save_all=True, append_images=fr[1:], duration=120, loop=0)
     print('ok')
