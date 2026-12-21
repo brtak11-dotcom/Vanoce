@@ -42,6 +42,19 @@ for name, b, outfit in (('sabriela', sab.build, 'hlavni'), ('ondra', ond.build, 
     for i, k in enumerate(keys): sheet.paste(fr[k], (i * 64, 0))
     sheet.save(f'assets/{name}.png')
     meta[name] = keys
+# a moonlit version of Sabriela for the snowy night outside
+fr = frames(sab.build, 'hlavni')
+for k in fr: pass
+NIGHT = (0.62, 0.68, 0.95)
+def frames_t(build, outfit, tint):
+    global TINT
+    old = TINT; TINT = tint
+    try: return frames(build, outfit)
+    finally: TINT = old
+frn = frames_t(sab.build, 'hlavni', NIGHT)
+keys = list(frn); sheet = Image.new('RGBA', (64 * len(keys), 128), (0, 0, 0, 0))
+for i, k in enumerate(keys): sheet.paste(frn[k], (i * 64, 0))
+sheet.save('assets/sabriela_noc.png')
 json.dump(meta, open('assets/sprites.json', 'w'), indent=0)
 print(meta['ondra'])
 print({k: len(v) for k, v in meta.items()})
