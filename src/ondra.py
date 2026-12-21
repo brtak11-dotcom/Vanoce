@@ -64,19 +64,33 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
         d.ellipse([22, 10 + by, 42, 34 + by], fill=255),
         d.polygon([(22, 22 + by), (42, 22 + by), (42, 30 + by), (41, 33 + by), (39, 37 + by), (36, 41 + by), (34, 44 + by), (30, 44 + by), (28, 41 + by), (25, 37 + by), (23, 33 + by), (22, 30 + by)], fill=255)))))
 
-    def seg(h, s, frac):
+    def elbow(s, h):
+        """two-part arm: the elbow sits a bit past half way and bends out (hanging) or down (raised)."""
         dx, dy = h[0] - s[0], h[1] - s[1]; L = math.hypot(dx, dy)
-        return (s[0] + dx * frac, s[1] + dy * frac), (h[0] - dx / L * 4, h[1] - dy / L * 4)
+        n1, n2 = (-dy / L, dx / L), (dy / L, -dx / L)
+        side = 1 if s[0] > 32 else -1
+        if h[1] < s[1] - 8:                                       # waving: upper arm out to the side, forearm up
+            return (h[0] - side * 1, s[1] - 4), (side * 0.7, 0.7)
+        if abs(dy) > abs(dx): n, bend = (n1 if n1[0] * side > 0 else n2), 3.0
+        else: n, bend = (n1 if n1[1] > 0 else n2), 4.0
+        return (s[0] + dx * 0.47 + n[0] * bend, s[1] + dy * 0.47 + n[1] * bend), n
+    ARMS = [((s[0], s[1] + 3), h) for s, h in ((sh_l, P['lh']), (sh_r, P['rh']))]
     def forearms(d):
-        for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
-            s = (s[0], s[1] + 3)
-            thick(d, s, h, 7, 5); d.ellipse([h[0] - 2.5, h[1] - 2.5, h[0] + 2.5, h[1] + 3.5], fill=255)
+        for s, h in ARMS:
+            el, _ = elbow(s, h)
+            thick(d, s, el, 7, 6); thick(d, el, h, 6, 5)
+            d.ellipse([h[0] - 2.5, h[1] - 2.5, h[0] + 2.5, h[1] + 3.5], fill=255)
     parts.append(('hands', 'skin', mask(forearms)))
     def sleeves(d):
-        for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
-            s = (s[0], s[1] + 3)
-            m, e = seg(h, s, o['sleeve'])
-            thick(d, s, m if o['sleeve'] < 1 else e, 9, 8 if o['sleeve'] < 1 else 7)
+        for s, h in ARMS:
+            el, _ = elbow(s, h)
+            if o['sleeve'] < 1:                                   # short sleeve: part of the upper arm only
+                f = min(1.0, o['sleeve'] / 0.47 * 0.75)
+                thick(d, s, (s[0] + (el[0] - s[0]) * f, s[1] + (el[1] - s[1]) * f), 9, 8)
+            else:
+                dx, dy = h[0] - el[0], h[1] - el[1]; L = math.hypot(dx, dy)
+                cuff = (h[0] - dx / L * 4, h[1] - dy / L * 4)
+                thick(d, s, el, 9, 8); thick(d, el, cuff, 8, 7)
     parts.append(('arms', 'top', mask(sleeves)))
 
     if back:
@@ -199,6 +213,18 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
         if k == 'knit':
             for (x, y) in [(28, 44), (29, 44), (29, 45), (30, 45), (36, 44), (35, 44), (35, 45), (34, 45), (31, 45), (32, 45), (33, 45)]:
                 px(x, y, '#141416', CL)
+    # elbows: crease on the inner side, light on the outer point
+    for s0, h0 in ARMS:
+        el, n = elbow(s0, h0)
+        for k, sgn in ((-1, -1), (1, 1)):
+            x, y = int(round(el[0] - n[0] * 2 * k)), int(round(el[1] - n[1] * 2 * k)) + 0
+            x2, y2 = int(round(el[0] + n[0] * 2.4)), int(round(el[1] + n[1] * 2.4))
+        cx, cy = int(round(el[0] - n[0] * 1.6)), int(round(el[1] - n[1] * 1.6))   # inner crease
+        ox, oy = int(round(el[0] + n[0] * 1.6)), int(round(el[1] + n[1] * 1.6))   # outer elbow point
+        for (x, y, which) in ((cx, cy, 3), (cx, cy + 1, 1), (ox, oy, 2), (ox, oy - 1, 2)):
+            if 0 <= x < CW and 0 <= y < CH and lab[y, x] >= 0 and names[lab[y, x]] in ('arms', 'hands') and tuple(img[y, x][:3]) != OUTLINE:
+                mat = mats[parts[lab[y, x]][1]]
+                img[y, x] = hexc(mat[which]) + (255,)
     # finishing touches: thumb/finger shading on hanging hands, toe highlight on shoes
     for hand, inward in ((P['lh'], 1), (P['rh'], -1)):
         hx, hy = int(round(hand[0])), int(round(hand[1]))
