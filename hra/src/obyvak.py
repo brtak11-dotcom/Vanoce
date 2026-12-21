@@ -92,8 +92,6 @@ for i in range(70):
     TREE_BULBS.append((int(x), int(y)))
 def tree_bulbs(dr):
     for (x, y) in TREE_BULBS: dr.point((x, y), fill=hexc('#fff1c4'))
-    ex, ey = TREE['cx'], TREE['top'] + 4                                # the little red elf on top (photo)
-    dr.rectangle([ex - 2, ey, ex + 2, ey + 5], fill=hexc('#c8302c')); dr.point((ex, ey - 1), fill=hexc('#f0c8a8'))
 emis.append(tree_bulbs)
 lights.append((TREE['cx'], 100, 160, (1.0, 0.82, 0.5), 1.0))
 
