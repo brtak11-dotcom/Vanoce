@@ -38,7 +38,7 @@ POSES = {
     'krokB': dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(46, 80), bob=0),
     'krokC': dict(lf=(26, 121), rf=(38, 117), lh=(19, 81), rh=(45, 79), bob=-1),
     'mava':  dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(55, 30), bob=0),
-    'ukazuje': dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(40, 50), bob=0),
+    'ukazuje': dict(lf=(27, 121), rf=(37, 121), lh=(18, 80), rh=(57, 60), bob=0),   # arm out to the side, pointing
 }
 
 
@@ -99,10 +99,12 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
         return (s[0] + dx * frac, s[1] + dy * frac), (h[0] - dx / L * 4, h[1] - dy / L * 4)
     def forearms(d):
         for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
-            thick(d, s, h, 7, 5); d.ellipse([h[0] - 3, h[1] - 3, h[0] + 3, h[1] + 3], fill=255)
+            s = (s[0], s[1] + 3)
+            thick(d, s, h, 6, 4); d.ellipse([h[0] - 2.5, h[1] - 2.5, h[0] + 2.5, h[1] + 3.5], fill=255)
     parts.append(('hands', 'skin', mask(forearms)))
     def sleeves(d):
         for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
+            s = (s[0], s[1] + 3)
             m, e = seg(h, s, o['sleeve'])
             end = m if o['sleeve'] < 1 else e
             thick(d, s, end, 9, 8 if o['sleeve'] < 1 else 6)
@@ -165,7 +167,7 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
                 yy, xx = y + dy, x + dx
                 if 0 <= yy < CH and 0 <= xx < CW:
                     j = lab[yy, xx]
-                    if 0 <= j < i and parts[j][1] != mk:
+                    if 0 <= j < i and (parts[j][1] != mk or (name == 'arms' and parts[j][0] == 'torso')):
                         c = line; break
             if mk == 'top' and c in (base, hi, shd):
                 kind = o['kind']
@@ -215,6 +217,21 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
     if k == 'shirt':
         for (fx, fy) in [(24, 52), (38, 60), (28, 69), (41, 50), (45, 70)]:
             px(fx, fy, '#e8c846', CL); px(fx + 1, fy, '#e8c846', CL)
+    # finishing touches: thumb/finger shading on hanging hands, toe highlight on shoes
+    for hand, inward in ((P['lh'], 1), (P['rh'], -1)):
+        hx, hy = int(round(hand[0])), int(round(hand[1]))
+        if hy < 60: continue                                    # raised or pointing hand: leave as is
+        for (x, y, col) in ((hx + inward * 2, hy, MAT['skin'][1]), (hx + inward * 2, hy + 1, MAT['skin'][1]),
+                            (hx - 1, hy + 3, MAT['skin'][1]), (hx, hy + 3, MAT['skin'][1]), (hx + 1, hy + 3, MAT['skin'][1])):
+            if 0 <= x < CW and 0 <= y < CH and lab[y, x] >= 0 and names[lab[y, x]] == 'hands' and tuple(img[y, x][:3]) != OUTLINE:
+                img[y, x] = hexc(col) + (255,)
+    for f in (P['lf'], P['rf']):
+        for (x, y) in ((f[0] - 2, f[1] - 1), (f[0] - 1, f[1] - 1)):
+            if 0 <= x < CW and lab[y, x] >= 0 and names[lab[y, x]] == 'shoes': img[y, x] = hexc(o['shoe'][2]) + (255,)
+    if o.get('white_sole'):
+        for f in (P['lf'], P['rf']):
+            for (x, y) in ((f[0] - 3, f[1]), (f[0] - 2, f[1] - 1), (f[0] - 1, f[1] - 1), (f[0], f[1]), (f[0] + 1, f[1]), (f[0] + 2, f[1] - 1)):
+                if 0 <= x < CW and lab[y, x] >= 0 and names[lab[y, x]] == 'shoes': img[y, x] = hexc('#e8e6e0') + (255,)
     # bracelet on the left wrist (photo 2)
     lh, sl = P['lh'], sh_l
     dx, dy = lh[0] - sl[0], lh[1] - sl[1]; L = math.hypot(dx, dy)

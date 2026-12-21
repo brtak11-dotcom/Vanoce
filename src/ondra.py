@@ -56,11 +56,11 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
     parts.append(('shoes', 'shoe', mask(lambda d: [d.ellipse([f[0] - 5, f[1] - 2, f[0] + 5, f[1] + 4], fill=255) for f in (P['lf'], P['rf'])])))
     hem = o['hem']
     parts.append(('torso', 'top', mask(lambda d: d.polygon(
-        [(22, 44 + by), (42, 44 + by), (46, 48 + by), (45, 60 + by), (44, hem - 3 + by), (42, hem + by),
-         (22, hem + by), (20, hem - 3 + by), (19, 60 + by), (18, 48 + by)], fill=255))))
-    parts.append(('neck', 'skin', mask(lambda d: d.rectangle([28, 38 + by, 36, 47 + by], fill=255))))
+        [(23, 44 + by), (41, 44 + by), (45, 47 + by), (45, 52 + by), (42, 64 + by), (43, hem - 3 + by), (42, hem + by),
+         (22, hem + by), (21, hem - 3 + by), (22, 64 + by), (19, 52 + by), (19, 47 + by)], fill=255))))   # shoulders taper to the waist
+    parts.append(('neck', 'skin', mask(lambda d: d.rectangle([28, (29 if back else 38) + by, 36, 47 + by], fill=255))))   # from behind the nape shows
     parts.append(('ears', 'skin', mask(lambda d: (d.ellipse([21, 25 + by, 25, 31 + by], fill=255), d.ellipse([39, 25 + by, 43, 31 + by], fill=255)))))
-    parts.append(('face', 'skin', mask(lambda d: (
+    parts.append(('face', 'hair' if back else 'skin', mask(lambda d: d.ellipse([22, 9 + by, 42, 33 + by], fill=255)) if back else mask(lambda d: (
         d.ellipse([22, 10 + by, 42, 34 + by], fill=255),
         d.polygon([(22, 22 + by), (42, 22 + by), (42, 30 + by), (41, 33 + by), (39, 37 + by), (36, 41 + by), (34, 44 + by), (30, 44 + by), (28, 41 + by), (25, 37 + by), (23, 33 + by), (22, 30 + by)], fill=255)))))
 
@@ -69,10 +69,12 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
         return (s[0] + dx * frac, s[1] + dy * frac), (h[0] - dx / L * 4, h[1] - dy / L * 4)
     def forearms(d):
         for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
-            thick(d, s, h, 7, 5); d.ellipse([h[0] - 3, h[1] - 3, h[0] + 3, h[1] + 3], fill=255)
+            s = (s[0], s[1] + 3)
+            thick(d, s, h, 7, 5); d.ellipse([h[0] - 2.5, h[1] - 2.5, h[0] + 2.5, h[1] + 3.5], fill=255)
     parts.append(('hands', 'skin', mask(forearms)))
     def sleeves(d):
         for s, h in ((sh_l, P['lh']), (sh_r, P['rh'])):
+            s = (s[0], s[1] + 3)
             m, e = seg(h, s, o['sleeve'])
             thick(d, s, m if o['sleeve'] < 1 else e, 9, 8 if o['sleeve'] < 1 else 7)
     parts.append(('arms', 'top', mask(sleeves)))
@@ -116,7 +118,7 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
                 yy, xx = y + dy, x + dx
                 if 0 <= yy < CH and 0 <= xx < CW:
                     j = lab[yy, xx]
-                    if 0 <= j < i and parts[j][1] != mk:
+                    if 0 <= j < i and (parts[j][1] != mk or (name == 'arms' and parts[j][0] == 'torso')):
                         c = line; break
             kind = o['kind']
             if mk == 'top' and c in (base, hi, shd):
@@ -179,6 +181,11 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
             for y in range(48, 70, 4): px(32, y, '#262630', CL)
             for x in range(29, 36): px(x, 70, '#5a3a26', CL); px(x, 71, '#4a2e1e', CL)
             px(32, 70, '#c8c8c8'); px(28, 45, '#f3f3f0', CL); px(36, 45, '#f3f3f0', CL)   # collar points
+            for x in range(23, 28): px(x, 69, o['top'][3], CL)                          # hip pocket flaps
+            for x in range(37, 42): px(x, 69, o['top'][3], CL)
+            for x in range(37, 41): px(x, 53, o['top'][1], CL)                          # breast pocket
+            px(37, 52, '#f3f3f0', CL); px(38, 52, '#dcdcd8', CL)                         # pocket square
+            px(29, 61, '#3d4a6a', CL)                                                    # blazer button
         if k == 'suit':
             for y in range(44, 54):
                 w = max(0, 3 - (y - 44) // 3)
@@ -192,6 +199,17 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
         if k == 'knit':
             for (x, y) in [(28, 44), (29, 44), (29, 45), (30, 45), (36, 44), (35, 44), (35, 45), (34, 45), (31, 45), (32, 45), (33, 45)]:
                 px(x, y, '#141416', CL)
+    # finishing touches: thumb/finger shading on hanging hands, toe highlight on shoes
+    for hand, inward in ((P['lh'], 1), (P['rh'], -1)):
+        hx, hy = int(round(hand[0])), int(round(hand[1]))
+        if hy < 60: continue                                    # raised or pointing hand: leave as is
+        for (x, y, col) in ((hx + inward * 2, hy, MAT['skin'][1]), (hx + inward * 2, hy + 1, MAT['skin'][1]),
+                            (hx - 1, hy + 3, MAT['skin'][1]), (hx, hy + 3, MAT['skin'][1]), (hx + 1, hy + 3, MAT['skin'][1])):
+            if 0 <= x < CW and 0 <= y < CH and lab[y, x] >= 0 and names[lab[y, x]] == 'hands' and tuple(img[y, x][:3]) != OUTLINE:
+                img[y, x] = hexc(col) + (255,)
+    for f in (P['lf'], P['rf']):
+        for (x, y) in ((f[0] - 2, f[1] - 1), (f[0] - 1, f[1] - 1)):
+            if 0 <= x < CW and lab[y, x] >= 0 and names[lab[y, x]] == 'shoes': img[y, x] = hexc(o['shoe'][2]) + (255,)
     # watch on the left wrist; white shirt cuffs with the blazer
     lh, sl = P['lh'], sh_l
     dx, dy = lh[0] - sl[0], lh[1] - sl[1]; L = math.hypot(dx, dy)
