@@ -813,29 +813,85 @@ function startBoats() {
   scene = 'boats';
   MG.mine = { x: 140, y: 125, vx: 0, vy: 0, a: 0 }; MG.his = { x: 270, y: 95, vx: 0, vy: 0, a: 1 }; MG.ripples = []; MG.together = 0; MG.done = false;
 }
+// the table seen from above: dark wood, linen, a fir sprig, walnut shells, a candle wreath out of focus
+const BW = { cx: VW / 2, cy: 112, rx: 150, ry: 78 };      // the enamel bowl
 function drawTableBg() {
-  const g = ctx.createRadialGradient(VW / 2, 90, 10, VW / 2, 110, 260); g.addColorStop(0, '#6a4a30'); g.addColorStop(1, '#1c120e');
+  const g = ctx.createRadialGradient(VW / 2, 110, 20, VW / 2, 120, 290); g.addColorStop(0, '#5a3a24'); g.addColorStop(0.6, '#2e1c12'); g.addColorStop(1, '#120a06');
   ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  for (let y = 0; y < VH; y += 9) rect(0, y, VW, 1, 'rgba(0,0,0,0.12)');
-  for (let k = 0; k < 4; k++) { rect(20 + k * 10, 30, 4, 18, '#f5efe2'); rect(21 + k * 10, 26 + Math.sin(T * 9 + k), 2, 4, '#ffc25a'); }
+  for (let y = 4; y < VH; y += 11) { rect(0, y, VW, 1, 'rgba(0,0,0,0.18)'); for (let x = (y * 37) % 90; x < VW; x += 90) rect(x, y + 4, 30, 1, 'rgba(255,200,150,0.05)'); }   // planks + grain
+  // linen runner under the bowl
+  ctx.fillStyle = 'rgba(236,224,204,0.9)'; ctx.beginPath(); ctx.moveTo(40, 30); ctx.lineTo(360, 30); ctx.lineTo(380, 206); ctx.lineTo(20, 206); ctx.fill();
+  ctx.fillStyle = 'rgba(160,40,40,0.8)'; for (const y of [36, 200]) rect(36, y, 328, 2, 'rgba(170,40,40,0.8)');
+  // fir sprig top left with a bauble, walnut shells and nuts bottom right
+  for (let k = 0; k < 18; k++) { const x = 6 + k * 4, y = 18 + Math.sin(k * 0.7) * 6 + k * 1.2; rect(x, y, 5, 2, '#24452a'); rect(x + 1, y - 2 - (k % 2), 2, 2, '#35603a'); rect(x + 1, y + 2 + (k % 2), 2, 2, '#2e5434'); }
+  rect(44, 30, 7, 7, '#b8262a'); rect(45, 31, 2, 2, '#ff9a8a'); rect(47, 28, 1, 2, '#d8b060');
+  for (const [x, y] of [[348, 196], [362, 204], [338, 210], [372, 190]]) { ctx.fillStyle = '#6a4424'; ctx.beginPath(); ctx.ellipse(x, y, 6, 4.5, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#8a5c34'; ctx.beginPath(); ctx.ellipse(x - 1, y - 1, 3.5, 2.5, 0.3, 0, Math.PI * 2); ctx.fill(); rect(x - 3, y, 6, 1, '#4a2e18'); }
+  // out-of-focus advent candles glowing at the top right
+  for (let k = 0; k < 4; k++) { const x = 330 + k * 14, y = 14 + (k % 2) * 4; glow(x, y, 22, 'rgba(255,190,100,A)', 0.22 + 0.06 * Math.sin(T * 8 + k)); rect(x - 2, y + 2, 5, 14, 'rgba(245,239,226,0.55)'); rect(x - 1, y - 3 + Math.sin(T * 9 + k), 2, 4, '#ffc25a'); }
 }
-function drawBoat(b, label) {
-  const bob = Math.sin(T * 2.4 + b.a * 3) * 1.5, tilt = Math.sin(T * 1.9 + b.a * 5) * 0.18 + b.vx * 0.004;
-  ctx.save(); ctx.translate(Math.round(b.x), Math.round(b.y + bob)); ctx.rotate(tilt);
-  ctx.globalAlpha = 0.3; ctx.fillStyle = '#ffd890'; ctx.beginPath(); ctx.arc(0, -6, 18, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-  ctx.fillStyle = '#7a5230'; ctx.beginPath(); ctx.ellipse(0, 0, 12, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#a8784a'; ctx.beginPath(); ctx.ellipse(-2, -1, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
-  rect(-1, -10, 3, 9, '#f5efe2'); const fl = Math.sin(T * 12 + b.a) * 0.8; rect(fl, -14, 2, 4, '#ffc25a'); rect(fl, -15, 1, 2, '#fff3b0');
+function drawBowl() {
+  const { cx, cy, rx, ry } = BW;
+  // shadow, outer enamel with a blue rim, the inner wall (deeper on the far side), water
+  ctx.fillStyle = 'rgba(10,4,2,0.45)'; ctx.beginPath(); ctx.ellipse(cx + 6, cy + 12, rx + 4, ry + 6, 0, 0, Math.PI * 2); ctx.fill();
+  const og = ctx.createLinearGradient(0, cy - ry, 0, cy + ry); og.addColorStop(0, '#fbf8f2'); og.addColorStop(1, '#c8c2b6');
+  ctx.fillStyle = og; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#2a4e8a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, cy, rx - 1, ry - 1, 0, 0, Math.PI * 2); ctx.stroke();
+  const iw = ctx.createLinearGradient(0, cy - ry, 0, cy + ry); iw.addColorStop(0, '#b8b4ac'); iw.addColorStop(0.5, '#e8e4dc'); iw.addColorStop(1, '#f4f0ea');
+  ctx.fillStyle = iw; ctx.beginPath(); ctx.ellipse(cx, cy, rx - 6, ry - 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy + 5, rx - 12, ry - 10, 0, 0, Math.PI * 2); ctx.clip();
+  const wg = ctx.createLinearGradient(0, cy - ry, 0, cy + ry); wg.addColorStop(0, '#0e2a3a'); wg.addColorStop(0.5, '#174a5e'); wg.addColorStop(1, '#1f6276');
+  ctx.fillStyle = wg; ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2 + 10);
+  // caustic light on the bottom of the bowl and gentle swirling streaks on the surface
+  for (let k = 0; k < 26; k++) {
+    const ang = T * 0.25 + k * 0.9, rr = 20 + (k * 37) % 110, x = cx + Math.cos(ang) * rr, y = cy + 5 + Math.sin(ang) * rr * 0.48;
+    ctx.globalAlpha = 0.18 + 0.12 * Math.sin(T * 2 + k); rect(x, y, 6 + (k % 3) * 3, 1, '#7ad0e0');
+  }
+  ctx.globalAlpha = 1;
+  // reflections of both little flames stretch across the water
+  // depth: the water darkens towards the enamel wall, a soft window reflection on the surface
+  const ed = ctx.createRadialGradient(cx, cy + 5, 40, cx, cy + 5, rx - 10); ed.addColorStop(0, 'rgba(0,0,0,0)'); ed.addColorStop(1, 'rgba(2,12,20,0.55)'); ctx.fillStyle = ed; ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2 + 10);
+  ctx.save(); ctx.translate(cx - 70, cy - 30); ctx.rotate(-0.25); ctx.fillStyle = 'rgba(200,230,255,0.07)'; ctx.fillRect(-24, -6, 48, 14); ctx.fillStyle = 'rgba(200,230,255,0.05)'; ctx.fillRect(-20, 12, 40, 6); ctx.restore();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const b of [MG.mine, MG.his]) { pool(b.x, b.y + 8, 26, 9, 'rgba(255,170,70,A)', 0.35); for (let i = 0; i < 9; i++) { ctx.globalAlpha = (1 - i / 9) * 0.7; rect(b.x - 1 + Math.sin(T * 6 + i + b.a) * (1 + i * 0.4), b.y + 6 + i * 3, 3 - (i > 4 ? 1 : 0), 2, i % 2 ? '#c08030' : '#f0c060'); } }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  // a few floating star anise and an orange slice
+  for (const [k, c] of [[0, '#7a3a1a'], [1, '#e8862a'], [2, '#7a3a1a']]) {
+    const ang = T * 0.18 + k * 2.1, x = cx + Math.cos(ang) * (70 + k * 15), y = cy + 5 + Math.sin(ang) * (30 + k * 6);
+    if (c === '#e8862a') { ctx.fillStyle = '#f0a040'; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#ffd890'; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); for (let s2 = 0; s2 < 6; s2++) rect(x + Math.cos(s2) * 2, y + Math.sin(s2) * 2, 1, 1, '#f0a040'); }
+    else for (let s2 = 0; s2 < 8; s2++) { const aa = s2 * Math.PI / 4 + T * 0.2; rect(x + Math.cos(aa) * 3, y + Math.sin(aa) * 2, 2, 2, c); }
+  }
   ctx.restore();
-  text(label, b.x, b.y + 10, 7, '#f3e6c8', 'center');
+  // shine on the enamel rim
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(cx, cy, rx - 3, ry - 3, 0, Math.PI * 1.1, Math.PI * 1.45); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, cy, rx - 3, ry - 3, 0, Math.PI * 1.6, Math.PI * 1.7); ctx.stroke();
+}
+function drawBoat(b, label, mine) {
+  const bob = Math.sin(T * 2.4 + b.a * 3) * 1.2, tilt = Math.sin(T * 1.9 + b.a * 5) * 0.14 + b.vx * 0.004;
+  const sp = Math.hypot(b.vx, b.vy);
+  // wake behind a moving shell
+  if (sp > 8) { ctx.strokeStyle = 'rgba(190,230,240,0.35)'; ctx.beginPath(); ctx.ellipse(b.x - b.vx * 0.08, b.y + 2 - b.vy * 0.08, 14, 5, 0, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(0,10,16,0.45)'; ctx.beginPath(); ctx.ellipse(b.x + 2, b.y + 4, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.translate(Math.round(b.x), Math.round(b.y + bob)); ctx.rotate(tilt);
+  // walnut half: dark wrinkled shell, lighter rim, the hollow inside
+  ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.ellipse(0, 1, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
+  for (let k = -10; k <= 10; k += 4) { rect(k, 2 + Math.abs(k) * 0.15, 2, 1, '#3e2612'); rect(k + 1, 4, 2, 1, '#7a5230'); }
+  ctx.fillStyle = '#a8784a'; ctx.beginPath(); ctx.ellipse(0, -1, 12, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6e4626'; ctx.beginPath(); ctx.ellipse(0, -1, 10, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#d8b088'; ctx.fillRect(-11, -3, 4, 1);
+  // a candle stub in a blob of wax, flame with its own glow
+  rect(-2, -9, 5, 8, '#f5efe2'); rect(1, -9, 2, 8, '#e2d8c6'); rect(-3, -2, 7, 2, '#efe6d4');
+  const fl = Math.sin(T * 12 + b.a * 7) * 0.8;
+  ctx.globalCompositeOperation = 'lighter'; glow(fl, -14, 16, 'rgba(255,180,80,A)', 0.55); ctx.globalCompositeOperation = 'source-over';
+  rect(-1 + fl, -15, 3, 5, '#ffb04a'); rect(fl, -16, 2, 3, '#fff3b0'); rect(0, -10, 1, 1, '#3a2a20');
+  // a tiny paper flag with an initial
+  rect(5, -18, 1, 10, '#d8c8a8'); rect(6, -18, 7, 5, mine ? '#f4a8c0' : '#a8c8f4'); text(label[0], 9.5, -18, 5, '#3a2030', 'center');
+  ctx.restore();
 }
 function drawBoats(dt) {
   drawTableBg();
-  ctx.fillStyle = '#d8d0c0'; ctx.beginPath(); ctx.ellipse(VW / 2, 112, 150, 78, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2a4a6a'; ctx.beginPath(); ctx.ellipse(VW / 2, 112, 140, 70, 0, 0, Math.PI * 2); ctx.fill();
-  for (let k = 0; k < 18; k++) { const x = VW / 2 - 120 + ((k * 37 + T * 14) % 240), y = 64 + (k * 23) % 90 + Math.sin(T * 2 + k) * 2; if (((x - VW / 2) / 135) ** 2 + ((y - 112) / 66) ** 2 < 1) rect(x, y, 9, 1, '#4a76a0'); }
-  MG.ripples = MG.ripples.filter(r => (r.r += 45 * dt) < 44);
-  for (const r of MG.ripples) { ctx.strokeStyle = `rgba(200,220,255,${1 - r.r / 44})`; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r, r.r * 0.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+  drawBowl();
+  MG.ripples = MG.ripples.filter(r => (r.r += 45 * dt) < 46);
+  for (const r of MG.ripples) for (const k of [0, 7]) { if (r.r - k < 1) continue; ctx.strokeStyle = `rgba(200,240,250,${(1 - r.r / 46) * (k ? 0.4 : 0.8)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r - k, (r.r - k) * 0.48, 0, 0, Math.PI * 2); ctx.stroke(); }
   for (const b of [MG.mine, MG.his]) {
     if (!MG.done) {   // a slow swirl in the bowl plus a little wandering keeps both boats moving
       const dx = b.x - VW / 2, dy = (b.y - 112) * 2;
@@ -854,10 +910,11 @@ function drawBoats(dt) {
     MG.mine.vx = MG.mine.vy = MG.his.vx = MG.his.vy = 0;
     if (MG.together > 1.2) { MG.done = true; sfx(659, 0.5, 'triangle', 0.1); burst(mx, my - 10, 30, ['#ffe680', '#ff9ab0', '#ffffff'], 60, 20); setTimeout(() => { scene = 'room'; say(STORY.boatsDone, () => { step = 2; }); }, 1600); }
   } else if (!MG.done) MG.together = 0;
-  drawBoat(MG.mine, 'Sabriela'); drawBoat(MG.his, 'Ondra');
-  if (MG.done) text('♥', (MG.mine.x + MG.his.x) / 2, MG.mine.y - 38, 16, '#ff7a9a', 'center', true);
+  drawBoat(MG.mine, 'Sabriela', true); drawBoat(MG.his, 'Ondra', false);
+  if (MG.together > 0) { ctx.globalCompositeOperation = 'lighter'; glow((MG.mine.x + MG.his.x) / 2, MG.mine.y - 14, 40, 'rgba(255,170,120,A)', Math.min(0.5, MG.together * 0.4)); ctx.globalCompositeOperation = 'source-over'; }
+  if (MG.done) { MG.ht = (MG.ht || 0) + dt; for (let k = 0; k < 3; k++) { const t = (MG.ht + k * 0.5) % 1.5; ctx.globalAlpha = 1 - t / 1.5; text('♥', (MG.mine.x + MG.his.x) / 2 + Math.sin(t * 4 + k) * 8, MG.mine.y - 26 - t * 30, 12 + k * 2, '#ff7a9a', 'center', true); } ctx.globalAlpha = 1; }
   updParticles(dt);
-  text('Ťukej do vody za svou lodičkou a dostrkej ji k té Ondrově', VW / 2, 196, 10, '#ffe7a0', 'center', true);
+  text('Ťukej do vody za svou lodičkou a dostrkej ji k té Ondrově', VW / 2, 208, 10, '#ffe7a0', 'center', true);
 }
 function boatsTap(x, y) {
   if (MG.done) return;
