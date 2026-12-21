@@ -78,20 +78,23 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
         return (hx + (f[0] - hx) * 0.5 + out * 0.4 * lift, 80 + by + (f[1] - 80 - by) * 0.5 - 0.3 * lift), out
     LEGS = [(27, P['lf']), (37, P['rf'])]
     def legs(d):
-        d.rectangle([22, 70 + by, 42, 80 + by], fill=255)
+        d.rectangle([25, 70 + by, 39, 80 + by], fill=255) if o.get('bare_legs') else d.rectangle([22, 70 + by, 42, 80 + by], fill=255)
         for hx, f in LEGS:
             kn, out = knee(hx, f)
-            thick(d, (hx, 80 + by), kn, 9, 7)                                  # thigh
+            thick(d, (hx, 80 + by), kn, 8 if o.get('bare_legs') else 9, 7)     # thigh
             thick(d, kn, f, 7, 5)                                              # shin
             d.ellipse([kn[0] - 3 + out * 0.6, kn[1] + 2, kn[0] + 3 + out * 0.6, kn[1] + 10], fill=255)   # calf
     parts.append(('legs', 'skin' if o.get('bare_legs') else 'pants', mask(legs)))
     parts.append(('shoes', 'shoe', mask(lambda d: [d.ellipse([f[0] - 5, f[1] - 2, f[0] + 5, f[1] + 4], fill=255) for f in (P['lf'], P['rf'])])))
     if o.get('bare_legs'):  # asymmetric wrap mini skirt (main outfit)
-        parts.append(('skirt', 'pants', mask(lambda d: d.polygon([(22, 67 + by), (42, 67 + by), (44, 86 + by), (41, 94 + by), (31, 89 + by), (21, 87 + by)], fill=255))))
+        parts.append(('skirt', 'pants', mask(lambda d: d.polygon([(25, 67 + by), (39, 67 + by), (41, 74 + by), (43, 86 + by), (41, 94 + by), (31, 89 + by), (22, 87 + by), (23, 74 + by)], fill=255))))
     hem = o['hem']
     if o['kind'] in ('stripes', 'croptop'):  # crop top shows a strip of tummy
-        parts.append(('belly', 'skin', mask(lambda d: d.rectangle([23, hem - 2 + by, 41, hem + 3 + by], fill=255))))
+        parts.append(('belly', 'skin', mask(lambda d: d.rectangle([25, hem - 2 + by, 39, hem + 3 + by], fill=255) if o['kind'] == 'croptop' else d.rectangle([23, hem - 2 + by, 41, hem + 3 + by], fill=255))))
     parts.append(('torso', 'top', mask(lambda d: d.polygon(
+        [(23, 44 + by), (41, 44 + by), (45, 48 + by), (44, 54 + by), (41, 59 + by), (39, 63 + by), (39, hem - 2 + by), (39, hem + by),
+         (25, hem + by), (25, hem - 2 + by), (25, 63 + by), (23, 59 + by), (20, 54 + by), (19, 48 + by)]
+        if o['kind'] == 'croptop' else
         [(23, 44 + by), (41, 44 + by), (45, 48 + by), (44, 58 + by), (42, 66 + by), (43, hem - 3 + by), (41, hem + by),
          (23, hem + by), (21, hem - 3 + by), (22, 66 + by), (20, 58 + by), (19, 48 + by)], fill=255))))
     neck_top = 36
