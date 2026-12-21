@@ -49,9 +49,19 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
 
     parts.append(('hair_back', 'hair', mask(lambda d: d.ellipse([21, 8 + by, 43, 28 + by], fill=255))))
 
+    def knee(hx, f):
+        """knee half way down; a lifted foot (walking) bends it up and slightly out."""
+        lift = max(0, 121 - f[1])
+        out = -1 if hx < 32 else 1
+        return (hx + (f[0] - hx) * 0.5 + out * 0.4 * lift, 80 + by + (f[1] - 80 - by) * 0.5 - 0.3 * lift), out
+    LEGS = [(27, P['lf']), (37, P['rf'])]
     def legs(d):
         d.rectangle([22, 70 + by, 42, 80 + by], fill=255)
-        thick(d, (27, 80 + by), P['lf'], 9, 6); thick(d, (37, 80 + by), P['rf'], 9, 6)
+        for hx, f in LEGS:
+            kn, out = knee(hx, f)
+            thick(d, (hx, 80 + by), kn, 9, 7)                                  # thigh
+            thick(d, kn, f, 7, 5)                                              # shin
+            d.ellipse([kn[0] - 3 + out * 0.6, kn[1] + 2, kn[0] + 3 + out * 0.6, kn[1] + 10], fill=255)   # calf
     parts.append(('legs', 'pants', mask(legs)))
     parts.append(('shoes', 'shoe', mask(lambda d: [d.ellipse([f[0] - 5, f[1] - 2, f[0] + 5, f[1] + 4], fill=255) for f in (P['lf'], P['rf'])])))
     hem = o['hem']
@@ -225,6 +235,16 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
             if 0 <= x < CW and 0 <= y < CH and lab[y, x] >= 0 and names[lab[y, x]] in ('arms', 'hands') and tuple(img[y, x][:3]) != OUTLINE:
                 mat = mats[parts[lab[y, x]][1]]
                 img[y, x] = hexc(mat[which]) + (255,)
+    # knees: kneecap light + shadow below on bare legs, a fold on trousers
+    for hx, f in LEGS:
+        kn, out = knee(hx, f)
+        kx, ky = int(round(kn[0])), int(round(kn[1]))
+        for (x, y, which) in ((kx - 1, ky - 1, 2), (kx, ky - 1, 2), (kx - 1, ky + 2, 1), (kx, ky + 2, 1), (kx + 1, ky + 1, 1)):
+            if 0 <= x < CW and 0 <= y < CH and lab[y, x] >= 0 and names[lab[y, x]] == 'legs' and tuple(img[y, x][:3]) != OUTLINE:
+                c = tuple(int(v) for v in img[y, x][:3])
+                m = MAT['skin'] if c in [hexc(v) for v in MAT['skin']] else mats[parts[lab[y, x]][1]]
+                if m is MAT['skin'] or not (o.get('bare_legs') or o.get('shorts')) or True:
+                    img[y, x] = hexc(m[which]) + (255,)
     # finishing touches: thumb/finger shading on hanging hands, toe highlight on shoes
     for hand, inward in ((P['lh'], 1), (P['rh'], -1)):
         hx, hy = int(round(hand[0])), int(round(hand[1]))
