@@ -71,7 +71,8 @@ function toggleMusic() { musicOn = !musicOn; if (musicGain) musicGain.gain.value
 // ---------- helpers ----------
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-function rect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); }
+let RECT_SNAP = true;   // false in the intro: everything glides at screen-pixel precision instead of jumping in 3px steps
+function rect(x, y, w, h, c) { ctx.fillStyle = c; if (RECT_SNAP) ctx.fillRect(Math.round(x), Math.round(y), w, h); else ctx.fillRect(x, y, w, h); }
 function text(t, x, y, size = 9, col = '#f3e6c8', align = 'left', bold = false, fam = null) {
   if (textQueue) { textQueue.push([t, x, y, size, col, align, bold, ctx.globalAlpha, ctx.getTransform(), fam]); return; }
   ctx.font = `${bold ? 'bold ' : ''}${size}px ${fam || '"Trebuchet MS", "Segoe UI", sans-serif'}`;
@@ -903,7 +904,8 @@ function bell(delay = 0) {
     g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 1.2); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 1.3);
   }
 }
-function react(expr, line, t = 2.2) { intro.react = expr; intro.say = line; intro.sayT = t; }
+function hexA(h) { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},A)`; }
+function react(expr, line, t = 2.2) { intro.react = expr; intro.say = line; intro.sayT = t; intro.sayAge = 0; }
 function carve(cx, cy, r, dirx, diry) {
   const P = paperD.data; let got = 0;
   const x0 = Math.max(0, Math.floor(cx - r - 3)), x1 = Math.min(BOX.w - 1, Math.ceil(cx + r + 3));
@@ -936,9 +938,23 @@ function drawBg(dt) {
   ctx.save(); ctx.beginPath(); ctx.rect(24, 20, 90, 110); ctx.clip(); drawSnow(dt, '#c8d4ff'); ctx.restore();
   rect(22, 18, 94, 3, '#4a3428'); rect(22, 129, 94, 3, '#4a3428'); rect(68, 20, 2, 110, '#4a3428');
   for (const [x, y, r, c] of [[300, 40, 18, '#ffc070'], [340, 70, 9, '#ffe7b0'], [270, 20, 7, '#fff0c0'], [370, 30, 12, '#ffd890'], [150, 30, 6, '#ffd890']]) {
-    ctx.globalAlpha = 0.16 + 0.06 * Math.sin(T * 1.5 + x); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + Math.sin(T * 0.3 + y) * 3, y, r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.globalAlpha = 0.16 + 0.06 * Math.sin(T * 1.5 + x); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + Math.sin(T * 0.3 + y) * 9, y + Math.cos(T * 0.25 + x) * 5, r * (1 + 0.1 * Math.sin(T + x)), 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
+  // a garland of lights sagging across the top, swaying, bulbs twinkling in a running wave
+  { const sway = Math.sin(T * 0.9) * 3, cols = ['#ff6a6a', '#ffd25a', '#7ad0ff', '#b08cff', '#8ae89a'];
+    ctx.strokeStyle = '#1c2a1c'; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (let x = -10; x <= VW + 10; x += 4) { const y = 8 + Math.sin(((x + 10) / (VW + 20)) * Math.PI) * 18 + Math.sin(x / 40 + T) * 0.6; x === -10 ? ctx.moveTo(x + sway * Math.sin(x / VW * Math.PI), y) : ctx.lineTo(x + sway * Math.sin(x / VW * Math.PI), y); } ctx.stroke();
+    for (let i = 0; i < 18; i++) { const x = 4 + i * 22.5, y = 8 + Math.sin(((x + 10) / (VW + 20)) * Math.PI) * 18 + 3, bx2 = x + sway * Math.sin(x / VW * Math.PI), on = 0.55 + 0.45 * Math.sin(T * 3 - i * 0.7), c = cols[i % 5];
+      ctx.globalCompositeOperation = 'lighter'; glow(bx2, y + 2, 9, hexA(c), 0.35 * on); ctx.globalCompositeOperation = 'source-over';
+      rect(bx2 - 1, y - 1, 2, 1, '#2a3a2a'); ctx.globalAlpha = 0.5 + 0.5 * on; ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(bx2, y + 2, 1.6, 2.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; } }
   rect(0, 196, VW, 28, '#5a3a26'); rect(0, 196, VW, 2, '#7a5236');                       // table top
+  for (let x = 0; x < VW; x += 50) rect(x, 198, 1, 26, '#4a2e1e');
+  // a candle on the table, its flame licking and its light breathing
+  { const fx = 352, fy = 166, fl = Math.sin(T * 13) * 0.6 + Math.sin(T * 7.3) * 0.8;
+    ctx.globalCompositeOperation = 'lighter'; glow(fx, fy, 46, 'rgba(255,170,80,A)', 0.22 + fl * 0.02); glow(fx, fy, 14, 'rgba(255,220,150,A)', 0.5); ctx.globalCompositeOperation = 'source-over';
+    rect(fx - 6, 172, 12, 24, '#efe4d0'); rect(fx + 3, 172, 3, 24, '#d8cab0'); rect(fx - 6, 172, 12, 2, '#fff8ea'); rect(fx - 9, 194, 18, 3, '#c8a050'); rect(fx, 168, 1, 4, '#3a2a20');
+    ctx.fillStyle = '#ffb040'; ctx.beginPath(); ctx.moveTo(fx - 2.2, 168); ctx.quadraticCurveTo(fx - 2.4 + fl * 0.4, 162, fx + 0.5 + fl, 157 + Math.abs(fl)); ctx.quadraticCurveTo(fx + 2.6, 162, fx + 2.4, 168); ctx.fill();
+    ctx.fillStyle = '#fff4c8'; ctx.beginPath(); ctx.ellipse(fx + 0.2 + fl * 0.3, 165, 1, 2.2, 0, 0, Math.PI * 2); ctx.fill(); }
   const lg = ctx.createRadialGradient(200, 150, 10, 200, 150, 150); lg.addColorStop(0, 'rgba(255,220,160,0.22)'); lg.addColorStop(1, 'rgba(255,220,160,0)');
   ctx.fillStyle = lg; ctx.fillRect(0, 0, VW, VH);                                        // warm pool of light on the gift
 }
@@ -951,12 +967,17 @@ function drawGift(dt) {
   ctx.save();
   if (intro.shake) ctx.translate(rand(-3, 3) * intro.shake, rand(-3, 3) * intro.shake);
   ctx.translate(VW / 2, 150); ctx.scale(intro.zoom, intro.zoom); ctx.translate(-VW / 2, -150);
+  ctx.translate(Math.sin(T * 0.23) * 2.5, Math.sin(T * 0.31) * 1.2);                       // slow handheld drift
   drawBg(dt);
+  // idle: the box breathes and, before it is opened, hops on its own now and then as if something inside wants out
+  const hp = (T % 3.2) / 0.42, hop = intro.stage !== 1 && intro.stage < 3 && hp < 1 && !intro.drag ? Math.sin(hp * Math.PI) * (intro.stage === 2 ? 6 : 3.5) : 0;
+  if (hop > 0 && hp > 0.92 && !intro.landed) { intro.landed = true; intro.sq = 0.07; sfx(140, 0.05, 'square', 0.03); } if (hp > 1) intro.landed = false;
+  const breathe = intro.stage < 3 ? Math.sin(T * 2.4) * 0.012 : 0;
   const bx = BOX.x, by = BOX.y, bw = BOX.w, bh = BOX.h, cx = bx + bw / 2, bottom = by + bh;
   // soft shadow under the box
-  ctx.globalAlpha = 0.45; ctx.fillStyle = '#120a08'; ctx.beginPath(); ctx.ellipse(cx, bottom + 2, bw * 0.62 * (1 + intro.sq), 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.globalAlpha = 0.45 * (1 - hop / 12); ctx.fillStyle = '#120a08'; ctx.beginPath(); ctx.ellipse(cx, bottom + 2, bw * 0.62 * (1 + intro.sq) * (1 - hop / 30), 7, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
   ctx.save();
-  ctx.translate(cx, bottom); ctx.rotate(intro.wob * 0.05); ctx.scale(1 + intro.sq, 1 - intro.sq); ctx.translate(-cx, -bottom);
+  ctx.translate(cx, bottom - hop); ctx.rotate(intro.wob * 0.05 + (hop ? Math.sin(T * 19) * 0.015 : 0)); ctx.scale(1 + intro.sq - breathe, 1 - intro.sq + breathe); ctx.translate(-cx, -bottom);
   // the cardboard box under the paper, with a note
   rect(bx, by, bw, bh, '#b88a58'); rect(bx, by, bw, 3, '#d4a874'); rect(bx + bw - 12, by, 12, bh, '#9a7048');
   for (let y = by + 10; y < bottom; y += 14) rect(bx + 4, y, bw - 20, 1, '#a87c4c');
@@ -971,18 +992,25 @@ function drawGift(dt) {
   }
   // lid
   if (!intro.lid) {
-    const ly = by - 16 - intro.lidHop;
+    const ly = by - 16 - intro.lidHop - (intro.stage === 2 ? Math.max(0, Math.sin(T * 9)) * intro.leak * 2 : 0);
     rect(bx - 6, ly, bw + 12, 18, intro.stage === 0 ? '#c42a36' : (intro.removed / PAPER_TOTAL > 0.85 ? '#c69a64' : '#c42a36'));
     rect(bx - 6, ly, bw + 12, 3, intro.stage >= 2 ? '#dab07a' : '#de4a50'); rect(bx + bw - 6, ly, 12, 18, intro.stage >= 2 ? '#a87c4c' : '#9a1e2a');
     if (intro.stage < 2) for (let x = bx; x < bx + bw; x += 12) rect(x, ly + 8, 2, 2, '#f0c850');
     if (intro.stage === 0) rect(cx - 5, ly, 10, 18, '#f0d060');
   }
+  if (intro.stage < 2) {   // a glossy sheen sweeps across the paper every few seconds
+    const k = (T % 4.5) / 1.1; if (k < 1) { ctx.save(); ctx.beginPath(); ctx.rect(bx - 6, by - 16, bw + 12, bh + 16); ctx.clip(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22 * Math.sin(k * Math.PI);
+      const sx = bx - 40 + k * (bw + 80); ctx.fillStyle = '#ffe8d0'; ctx.beginPath(); ctx.moveTo(sx, by - 16); ctx.lineTo(sx + 16, by - 16); ctx.lineTo(sx - 14, bottom); ctx.lineTo(sx - 30, bottom); ctx.fill(); ctx.restore(); } }
   ctx.restore();
+  if (intro.stage < 3) for (let i = 0; i < 3; i++) {   // little glints orbiting the gift
+    const a = T * 0.9 + i * 2.1, gx = cx + Math.cos(a) * (bw * 0.62), gy = by + bh * 0.45 + Math.sin(a) * 26 - hop, front = Math.sin(a) > 0, tw = 0.5 + 0.5 * Math.sin(T * 6 + i * 2);
+    ctx.globalCompositeOperation = 'lighter'; glow(gx, gy, 6, 'rgba(255,236,170,A)', (front ? 0.6 : 0.25) * tw); ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = (front ? 1 : 0.4) * tw; rect(gx - 0.5, gy - 2.5, 1, 5, '#fff8d8'); rect(gx - 2.5, gy - 0.5, 5, 1, '#fff8d8'); ctx.globalAlpha = 1; }
   // the bow and the ribbon tail being pulled
   if (intro.bow > 0) {
-    const [px, py] = intro.pull, s = intro.bow, bxw = cx, byw = by - 20 - intro.lidHop;
+    const [px, py] = intro.pull, s = intro.bow * (1 + Math.sin(T * 2.4) * 0.03), bxw = cx, byw = by - 20 - intro.lidHop - hop;
     const st = 1 + Math.hypot(px, py) / 60;
-    ctx.save(); ctx.translate(bxw, byw);
+    ctx.save(); ctx.translate(bxw, byw); if (!intro.drag) ctx.rotate(Math.sin(T * 1.7) * 0.05 + intro.wob * 0.05);
     ctx.fillStyle = '#e8c040';
     for (const side of [-1, 1]) {
       const stretch = side * px > 0 ? st : 1 / st;
@@ -1009,9 +1037,22 @@ function drawGift(dt) {
     ctx.save(); ctx.translate(L.x, L.y); ctx.rotate(L.r); rect(-bw / 2 - 6, -9, bw + 12, 18, '#c69a64'); rect(-bw / 2 - 6, -9, bw + 12, 3, '#dab07a'); ctx.restore();
     intro.flash = Math.min(1, intro.flash + dt * 0.9);
     ctx.globalAlpha = 0.45 * intro.flash; ctx.fillStyle = '#fff3c0';
-    for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (k - 4) * 0.2 + Math.sin(T * 0.8 + k) * 0.04; ctx.beginPath(); ctx.moveTo(cx - 30, by); ctx.lineTo(cx + Math.cos(a - 0.05) * 300, by + Math.sin(a - 0.05) * 300); ctx.lineTo(cx + Math.cos(a + 0.05) * 300, by + Math.sin(a + 0.05) * 300); ctx.lineTo(cx + 30, by); ctx.fill(); }
+    for (let k = 0; k < 9; k++) { const a = -Math.PI / 2 + (k - 4) * 0.2 + Math.sin(T * 0.8 + k) * 0.06 + Math.sin(T * 0.5) * 0.08; ctx.beginPath(); ctx.moveTo(cx - 30, by); ctx.lineTo(cx + Math.cos(a - 0.05) * 300, by + Math.sin(a - 0.05) * 300); ctx.lineTo(cx + Math.cos(a + 0.05) * 300, by + Math.sin(a + 0.05) * 300); ctx.lineTo(cx + 30, by); ctx.fill(); }
     ctx.globalAlpha = 1;
     if (Math.random() < 0.6) burst(cx + rand(-40, 40), by, 1, ['#ffe680', '#ffffff', '#ff9ab0', '#9cc4ff'], 90, 30);
+    // a star rises out of the box on a ribbon of sparkles and settles above the title
+    intro.starT = (intro.starT || 0) + dt; const sk = ease(Math.min(1, intro.starT / 1.6)), stx = cx + Math.sin(intro.starT * 3) * 18 * (1 - sk), sty = by - 10 - sk * 66 + Math.sin(T * 2) * 2 * sk;
+    for (let i = 0; i < 24; i++) { const q = i / 24, tt = intro.starT - q * 0.5; if (tt < 0) continue; const k2 = ease(Math.min(1, tt / 1.6));
+      ctx.globalAlpha = (1 - q) * 0.8; rect(cx + Math.sin(tt * 3) * 18 * (1 - k2) + Math.sin(i * 1.7 + T * 4) * 3, by - 10 - k2 * 66, 1.5, 1.5, i % 2 ? '#fff3b0' : '#ffd0e0'); } ctx.globalAlpha = 1;
+    ctx.save(); ctx.translate(stx, sty); ctx.rotate(T * 0.8);
+    ctx.globalCompositeOperation = 'lighter'; glow(0, 0, 34, 'rgba(255,230,150,A)', 0.55); glow(0, 0, 10, 'rgba(255,255,230,A)', 0.9); ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#ffe680'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 3.5 : 9, a = i / 10 * Math.PI * 2 - Math.PI / 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.fill();
+    ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    // confetti that flutters (flips as it falls)
+    if (!intro.conf) intro.conf = Array.from({ length: 70 }, () => ({ x: cx + rand(-30, 30), y: by, vx: rand(-150, 150), vy: rand(-320, -140), r: rand(0, 6), vr: rand(-8, 8), f: rand(0, 6), c: ['#ff6a8a', '#ffd25a', '#7ad0ff', '#b08cff', '#8ae89a', '#ffffff'][Math.floor(rand(0, 6))] }));
+    for (const c of intro.conf) { c.vy = Math.min(c.vy + 260 * dt, 40); c.vx *= 0.985; c.x += (c.vx + Math.sin(T * 3 + c.f) * 20) * dt; c.y += c.vy * dt; c.r += c.vr * dt;
+      if (c.y > VH + 10) { c.y = -10; c.x = rand(0, VW); c.vy = rand(10, 40); c.vx = 0; }
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.r); ctx.scale(1, Math.cos(T * 6 + c.f)); rect(-2, -1, 4, 2.4, c.c); ctx.restore(); }
   }
   updParticles(dt);
   ctx.restore();
@@ -1029,13 +1070,19 @@ function drawGift(dt) {
   sab.expr = intro.react;
   const fr = intro.sayT > 0 && Math.floor(T * 9) % 2 && intro.sayT < 2 ? 'talk_' + sab.expr : faceFrame(sab);
   rect(6, 136, 70, 82, '#e8d8b0'); rect(8, 138, 66, 78, '#2a1c2a');
-  ctx.drawImage(IMG.sabriela, fi(fr) * 64 + 13, 8, 38, 46, 3 + 2, 138, 76, 92 > 78 ? 78 : 92);
+  { const bg = ctx.createLinearGradient(0, 138, 0, 216); bg.addColorStop(0, '#3a2438'); bg.addColorStop(1, '#1a1220'); ctx.fillStyle = bg; ctx.fillRect(8, 138, 66, 78); }
+  ctx.save(); ctx.beginPath(); ctx.rect(8, 138, 66, 78); ctx.clip();
+  const pb = Math.sin(T * 2.2) * 0.8 + (intro.sayT > 0 && intro.sayAge < 0.3 ? -Math.sin(intro.sayAge / 0.3 * Math.PI) * 3 : 0);
+  ctx.drawImage(IMG.sabriela, fi(fr) * 64 + 13, 8, 38, 46, 5, 138 + pb, 76, 92);
+  ctx.globalCompositeOperation = 'lighter'; glow(60, 150, 30, 'rgba(255,200,140,A)', 0.12); ctx.globalCompositeOperation = 'source-over'; ctx.restore();
+  intro.sayAge = (intro.sayAge || 0) + dt;
   if (intro.sayT > 0 && intro.say) {
-    ctx.font = 'bold 10px "Trebuchet MS", sans-serif'; const w = ctx.measureText(intro.say).width + 14;
-    rect(82, 150, w, 20, '#fbf5e8'); rect(78, 158, 4, 4, '#fbf5e8'); text(intro.say, 89, 155, 10, '#4a2a30', 'left', true);
+    ctx.font = 'bold 10px "Trebuchet MS", sans-serif'; const w = ctx.measureText(intro.say).width + 14, k = Math.min(1, intro.sayAge / 0.22), sc = k < 1 ? 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15 : 1;
+    ctx.save(); ctx.translate(80, 160); ctx.scale(sc, sc); ctx.translate(-80, -160); ctx.globalAlpha = Math.min(1, intro.sayT * 3);
+    rect(82, 150, w, 20, '#fbf5e8'); rect(78, 158, 4, 4, '#fbf5e8'); text(intro.say, 89, 155, 10, '#4a2a30', 'left', true); ctx.restore(); ctx.globalAlpha = 1;
   }
   const hint = ['Chyť mašli a zatáhni', 'Roztrhej papír, táhni po něm prstem', 'Ťukej na krabici, něco v ní chrastí!', ''][intro.stage];
-  if (hint) { text(hint, VW / 2 + 31, 205, 11, '#2a1810', 'center', true); text(hint, VW / 2 + 30, 204, 11, '#ffe7a0', 'center', true); }
+  if (hint) { const hy = 204 + Math.sin(T * 2.5) * 1.5; ctx.globalAlpha = 0.75 + 0.25 * Math.sin(T * 2.5); text(hint, VW / 2 + 31, hy + 1, 11, '#2a1810', 'center', true); text(hint, VW / 2 + 30, hy, 11, '#ffe7a0', 'center', true); ctx.globalAlpha = 1; }
 }
 function untie() {
   intro.stage = 1; intro.bow = 0; sfx(520, 0.3, 'triangle', 0.1); setTimeout(() => sfx(780, 0.3, 'triangle', 0.08), 120);
@@ -1726,7 +1773,7 @@ function frame(ts) {
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; T += dt;
   ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false;
   if (scene === 'loading') { rect(0, 0, VW, VH, '#0d0b14'); text('Načítám...', VW / 2, VH / 2, 12, '#f3e6c8', 'center'); }
-  else if (scene === 'intro') pixelPass(() => drawGift(dt));   // the gift is drawn in true pixels, text stays crisp on top
+  else if (scene === 'intro') { RECT_SNAP = false; try { drawGift(dt); } finally { RECT_SNAP = true; } }   // pixel-art sprites, but moving smoothly
   else if (scene === 'room') {
     const arrived = moveChar(sab, dt);
     if (coatBusy()) coatCut(dt);
