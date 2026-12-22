@@ -48,10 +48,19 @@
 .b-zapnout svg { width: 100%; height: 100%; }
 .b-stitek { text-align: center; font-size: 28px; color: var(--hlavni); margin: 14px 0 0; }
 
+.b-kroky li:first-child small { color: #8fe0a0; }
+#b-telo.navysku .b-kroky li + li { display: none; }
+#b-telo.navysku .b-kroky li:first-child { font-size: 30px; padding: 18px 0; gap: 18px; } #b-telo.navysku .b-kroky li:first-child svg { width: 96px; height: 96px; animation: b-dych .8s steps(4) infinite alternate; }
+#b-telo.navysku .b-kroky li:first-child small { color: var(--tlum); font-size: 20px; margin-top: 6px; }
+
 @media (orientation: landscape) and (max-height: 520px) {
   #b-telo { max-width: 780px; }
   .b-log { min-height: 0; column-gap: 34px; columns: 2; } .b-radek, .b-metr { break-inside: avoid; }
   .b-nadpis { font-size: 40px; margin-bottom: 10px; } #brana.poplach .b-nadpis { font-size: 76px; }
+  #b-telo.navod { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: auto auto 1fr; column-gap: 26px; align-items: start; }
+  #b-telo.navod .b-nadpis { font-size: 36px; } #b-telo.navod .b-ondra { margin-bottom: 10px; } #b-telo.navod .b-ondra canvas { width: 76px; height: 92px; } #b-telo.navod .b-bublina { font-size: 19px; padding: 8px 10px; }
+  #b-telo.navod .b-kroky { grid-column: 2; grid-row: 1 / 4; margin: -36px 0 0; font-size: 20px; } #b-telo.navod .b-kroky li { padding: 4px 0; } #b-telo.navod .b-kroky li:first-child { border-top: 0; }
+  #b-telo.navod .b-kroky svg { width: 32px; height: 32px; } #b-telo.navod .b-kroky small { font-size: 16px; }
 }
 @keyframes b-tres { 0% { transform: translate(0,0) } 20% { transform: translate(-9px,5px) } 40% { transform: translate(8px,-6px) } 60% { transform: translate(-6px,-4px) } 80% { transform: translate(4px,4px) } 100% { transform: none } }
 @keyframes b-glitch { 0%, 62%, 74%, 100% { transform: none; } 66% { transform: translateX(-7px) skewX(-9deg); } 70% { transform: translateX(8px) skewX(6deg); } }

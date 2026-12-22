@@ -76,7 +76,7 @@ const BRANA = { ceka: true };
   const kresba = r => `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">${r.map(([x, y, w, h, c]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`).join('')}</svg>`;
   const Sv = '#e9eefc', Mo = '#4aa0ff', De = '#26304a', Ze = '#4ad67a', Fi = '#8a50b6', Zl = '#ffd76a';
   const OBR = {
-    tecky: kresba([[2, 1, 12, 14, De], [1, 2, 14, 12, De], [3, 7, 2, 2, Sv], [7, 7, 2, 2, Sv], [11, 7, 2, 2, Sv]]),
+    otocit: kresba([[1, 1, 6, 10, De], [2, 2, 4, 7, Mo], [3, 10, 2, 1, Sv], [5, 9, 10, 6, Sv], [6, 10, 7, 4, Zl], [14, 11, 1, 2, De], [9, 2, 4, 1, Ze], [12, 3, 1, 4, Ze], [11, 5, 3, 1, Ze], [12, 6, 1, 1, Ze]]),
     sdilet: kresba([[3, 6, 3, 1, Mo], [10, 6, 3, 1, Mo], [3, 6, 1, 9, Mo], [12, 6, 1, 9, Mo], [3, 14, 10, 1, Mo], [7, 1, 2, 10, Mo], [6, 2, 4, 1, Mo], [5, 3, 6, 1, Mo], [7, 3, 2, 1, Mo]]),
     plus: kresba([[2, 2, 12, 1, Sv], [2, 13, 12, 1, Sv], [2, 2, 1, 12, Sv], [13, 2, 1, 12, Sv], [7, 5, 2, 6, Sv], [5, 7, 6, 2, Sv]]),
     prepinac: kresba([[2, 4, 12, 8, Ze], [1, 5, 14, 6, Ze], [9, 5, 5, 6, '#ffffff'], [8, 6, 7, 4, '#ffffff']]),
@@ -104,7 +104,7 @@ const BRANA = { ceka: true };
     : [`${pokusy(pokusu)} mě obejít a stejně jsi tady. Miluju tě, tvrdohlavče.`, 'pusa'];
 
   // ---------- screens ----------
-  let preskoc = null, napisZpet = 0;
+  let preskoc = null, napisZpet = 0, poOtoceni = null;          // poOtoceni: what the current screen does when the phone turns
   const listaTlacitko = b => { if (preskoc) preskoc.remove(); preskoc = b; if (b) lista.append(b); };
 
   function zacatek() {                                    // the sound needs a tap, so the first launch from the home screen starts with a switch
@@ -141,7 +141,7 @@ const BRANA = { ceka: true };
   }
 
   function stop() {
-    prepni('stop'); const po = obrazovka(), ven = kde !== 'safari'; box.classList.add('stop');
+    prepni('stop'); poOtoceni = null; const po = obrazovka(), ven = kde !== 'safari'; box.classList.add('stop');
     telo.append(el('h1', 'b-nadpis', ven ? 'TUDY CESTA NEVEDE' : 'TEĎ IKONA NA PLOCHU'), ondra());
     if (ven) {
       rekni(kde === 'telegram' ? 'Já věděl, že to otevřeš rovnou v Telegramu. Tvrdohlavče můj.' : 'Pěkný pokus, lásko. Ale tohle není Safari.', 'usmev');
@@ -151,12 +151,22 @@ const BRANA = { ceka: true };
       const kopie = tlacitko('ZKOPÍROVAT ODKAZ', 'druhe', async () => { try { await navigator.clipboard.writeText(adresa('telegram').href); kopie.textContent = 'ZKOPÍROVÁNO'; } catch (e) { prompt('Zkopíruj odkaz:', adresa('telegram').href); } });
       telo.append(napoveda, a);
     } else {
-      rekni(zalozka ? 'Ikonu máš, ale otevřela se jen jako záložka. Smaž ji a přidej znovu, přepínač ve 4. kroku nech zapnutý.' : zTelegramu ? 'Vidíš, jak ti to jde! Ještě pět klepnutí. A tentokrát to čti, prosím.' : 'Tohle bude na pět klepnutí. A tentokrát to čti, prosím.', 'usmev');
       const ul = el('ol', 'b-kroky');
-      [['tecky', 'Klepni na <em>tři tečky</em> vedle adresy', 'Nemáš je? Přeskoč na druhý krok.'], ['sdilet', 'Klepni na <em>Sdílet</em>', 'Čtvereček se šipkou nahoru.'], ['plus', 'Sjeď níž a vyber <em>Přidat na plochu</em>', 'Nevidíš ji? Rozbal další možnosti.'],
+      [['otocit', 'Otoč telefon <em>na šířku</em>', 'Jinak Safari tlačítko Sdílet schová.'], ['sdilet', 'V liště Safari klepni na <em>Sdílet</em>', 'Čtvereček se šipkou nahoru.'], ['plus', 'Sjeď níž a vyber <em>Přidat na plochu</em>', 'Nevidíš ji? Rozbal další možnosti.'],
         ['prepinac', 'Přepínač <em>webové aplikace</em> nech zapnutý a dej <em>Přidat</em>', 'Chybí přepínač? Nevadí, dej Přidat.'], ['darek', 'Zavři Safari a klepni na <em>dárek na ploše</em>', 'Teprve tam tě hra pozná.']]
         .forEach(([k, t, m]) => ul.append(el('li', '', `${OBR[k]}<div>${t}<small>${m}</small></div>`)));
-      telo.append(ul);
+      telo.classList.add('navod'); telo.append(ul);
+      // the first step is really checked: Safari shows Share only in landscape, so the other steps wait for it
+      const stav = ul.firstChild.querySelector('small'); let bylo = null;
+      poOtoceni = () => {
+        const ok = naSirku(); if (ok === bylo) return;
+        const poprve = bylo === null; bylo = ok; telo.classList.toggle('navysku', !ok); obsah.scrollTop = 0;
+        stav.textContent = ok ? 'OVĚŘENO. Tohle ti jde.' : 'Jinak Safari tlačítko Sdílet schová.';
+        if (ok) { if (!poprve) { Z.vyhra(); jiskry(50); } rekni(zalozka ? 'Ikonu máš, ale otevřela se jen jako záložka. Smaž ji a přidej znovu, přepínač ve 4. kroku nech zapnutý.' : poprve ? 'Telefon na šířku, vida! Teď ještě čtyři kroky. A čti je, prosím.' : 'Vidíš, jak ti to jde! Teď ještě čtyři kroky. A čti je, prosím.', 'usmev'); }
+        else rekni(poprve ? 'Krok jedna, lásko: otoč telefon na šířku. Zbytek ti ukážu až potom, stejně bys to nečetla.' : 'Zase zpátky na šířku. Tlačítko Sdílet se ti teď schovalo.', 'neutral');
+      };
+      poOtoceni();
+      po(8000).then(() => { if (!naSirku()) stav.textContent = 'Neotáčí se? Stáhni prstem z pravého horního rohu a vypni zámek otáčení.'; });
     }
     telo.append(tlacitko(ven ? 'MNĚ TO STAČÍ TADY' : 'HOTOVO, PŘESKOČIT', 'druhe', overit));
   }
@@ -170,12 +180,11 @@ const BRANA = { ceka: true };
     const vety = ODMITNUTI[ven ? 'ven' : 'plocha'];
     if (pokusu >= VZDAVAM) {
       rekni(`Dobře. ${pokusy(pokusu)}. Vyhrála jsi, tvrdohlavče. Jako vždycky.`, 'smich'); zpet.textContent = ven ? 'PUSTIT MĚ I TAK' : 'PUSTIT MĚ BEZ IKONY'; zpet.onclick = () => naSirku() ? pust() : povoleno();
-    } else { const [t, v] = vety[(pokusu - 1) % vety.length]; rekni(t, v); zpet.textContent = pokusu === 1 ? 'ZAMÍTNUTO. ZKUSIT ZNOVU' : `ZAMÍTNUTO ${pokusu}×`; napisZpet = setTimeout(() => { if (k === kolo) zpet.textContent = napis; }, 2600); }
+    } else { const [t, v] = !ven && !naSirku() ? ['Nejdřív otoč telefon na šířku. To je krok jedna. Jedna, lásko.', 'neutral'] : vety[(pokusu - 1) % vety.length]; rekni(t, v); zpet.textContent = pokusu === 1 ? 'ZAMÍTNUTO. ZKUSIT ZNOVU' : `ZAMÍTNUTO ${pokusu}×`; napisZpet = setTimeout(() => { if (k === kolo) zpet.textContent = napis; }, 2600); }
     zpet.disabled = false; vedle.scrollIntoView({ block: 'nearest' });
   }
 
   const naSirku = () => innerWidth > innerHeight;
-  let poOtoceni = null;
   addEventListener('resize', () => { if (poOtoceni) poOtoceni(); });
   async function povoleno() {
     prepni('hotovo'); listaTlacitko(null); const po = obrazovka('stred'), prvni = kde === 'plocha' && !videno; Z.vyhra(); otres(); jiskry(90);
