@@ -1913,6 +1913,7 @@ window.addEventListener('keyup', e => { if (scene === 'snow') MG.keys[e.key] = f
 let last = 0;
 const FXA = { prolog: 0.35, intro: 0.3, room: 0.38, tree: 0.38, dinner: 0.42, boats: 0.42, satek: 0.4, tv: 0.5, snow: 0.55, letter: 0.3, end: 0.55 }, FXV = { prolog: 0.5, tv: 0, snow: 0.3, intro: 0.35 };   // how much each scene glows / darkens at the edges
 function frame(ts) {
+  if (BRANA.ceka) { last = ts; requestAnimationFrame(frame); return; }      // the technical intro is still on (brana.js)
   watchSpeed((ts - last) / 1000 || 0);
   const dt = clamp((ts - last) / 1000 || 0, 0, 0.05); last = ts; T += dt; mixMusic();
   ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; beginFrame();
@@ -1953,7 +1954,7 @@ Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_ven
     ['sabriela', 'ondra', 'sabriela_noc'].forEach(makeRims);
     scene = 'prolog';
     const jump = new URLSearchParams(location.search).get('s');   // test shortcut: ?s=tree|dinner|boats|snow|gifts|letter
-    if (jump) { scene = 'room'; ({ intro: () => { scene = 'intro'; }, tree: startTree, dinner: startDinner, boats: startBoats, snow: startSnow, letter: () => { treeStar = true; sparkBurn = 1; scene = 'letter'; }, end: () => { [['violet', 160, 80], ['silverball', 196, 104], ['owl', 172, 122], ['goldball', 206, 140], ['sstar', 150, 132], ['moon', 184, 66]].forEach(([k, x, y]) => ornaments.push({ k, x, y })); startEnd(); },
+    if (jump) { scene = 'room'; ({ prolog: () => { scene = 'prolog'; }, intro: () => { scene = 'intro'; }, tree: startTree, dinner: startDinner, boats: startBoats, snow: startSnow, letter: () => { treeStar = true; sparkBurn = 1; scene = 'letter'; }, end: () => { [['violet', 160, 80], ['silverball', 196, 104], ['owl', 172, 122], ['goldball', 206, 140], ['sstar', 150, 132], ['moon', 184, 66]].forEach(([k, x, y]) => ornaments.push({ k, x, y })); startEnd(); },
       sofa: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 700; ondra.x = ondra.tx = 660; },
       satek: () => { startSatek(); },
       sparks: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 100; ondra.x = ondra.tx = 150; spark.stage = 'back'; },
