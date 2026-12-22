@@ -31,7 +31,9 @@ const FR = [...EXPR.map(e => 'stoji_' + e), ...EXPR.flatMap(e => ['blink_' + e, 
   ...['r', 'l'].flatMap(d => [0, 1, 2, 3, 4, 5, 6, 7].map(k => 'w' + d + k)), 'drzi_usmev', 'drzi_pusa', 'drzi_smich'];
 const fi = k => FR.indexOf(k);
 
-// ---------- soft piano: "God Rest Ye Merry, Gentlemen" (traditional), slow, in E minor, with gentle left-hand arpeggios ----------
+// ---------- soft piano: "God Rest Ye Merry, Gentlemen" (traditional), slow, with gentle left-hand arpeggios ----------
+// written in E minor, played MUSIC_KEY semitones higher: A minor, the key Chilly Gonzales plays it in on "A Very Chilly Christmas"
+const MUSIC_KEY = 5, KEYED = f => f * Math.pow(2, MUSIC_KEY / 12);
 let AC = null, musicOn = true, musicT = 0, musicGain = null;
 const MEL = [['E4', 1],
   ['E4', 1], ['B4', 1], ['B4', 1], ['A4', 1],  ['G4', 1], ['F#4', 1], ['E4', 1], ['D4', 1],  ['E4', 1], ['F#4', 1], ['G4', 1], ['A4', 1],  ['B4', 3], ['E4', 1],
@@ -61,11 +63,11 @@ function scheduleMusic() {
   if (!AC) return;
   const beat = 0.62;
   let t = musicT;
-  for (const [n, b] of MEL) { piano(NOTE(n), t, 0.42, Math.max(1.1, b * beat * 2)); t += b * beat; }
+  for (const [n, b] of MEL) { piano(KEYED(NOTE(n)), t, 0.42, Math.max(1.1, b * beat * 2)); t += b * beat; }
   let lt = musicT + beat;                                     // bar 1 starts after the pick-up note
   for (const bar of BARS) {
     const halves = Array.isArray(bar) ? bar : [bar, bar];
-    for (const c of halves) { const ch = CHORDS[c]; [0, 1, 2, 3].forEach(k => piano(NOTE(ch[k]), lt + k * beat / 2, k ? 0.13 : 0.2, 1.8)); lt += 2 * beat; }
+    for (const c of halves) { const ch = CHORDS[c]; [0, 1, 2, 3].forEach(k => piano(KEYED(NOTE(ch[k])), lt + k * beat / 2, k ? 0.13 : 0.2, 1.8)); lt += 2 * beat; }
   }
   musicT = t + 3 * beat;
   setTimeout(scheduleMusic, Math.max(500, (musicT - AC.currentTime - 1.5) * 1000));
@@ -913,7 +915,7 @@ function whoosh() {          // a long airy swell that peaks as the comet passes
 }
 function whooshChime() {     // a sparkling glissando of high pings
   if (!AC) return;
-  ['E6', 'G6', 'B6', 'D7', 'E7', 'G7', 'B7'].forEach((n, i) => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + i * 0.06; o.type = 'sine'; o.frequency.value = NOTE(n);
+  ['A5', 'C6', 'E6', 'G6', 'A6', 'C7', 'E7'].forEach((n, i) => { const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + i * 0.06; o.type = 'sine'; o.frequency.value = NOTE(n);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 1.3); });
 }
 function bell(delay = 0) {
