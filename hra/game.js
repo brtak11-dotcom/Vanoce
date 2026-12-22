@@ -31,7 +31,7 @@ const FR = [...EXPR.map(e => 'stoji_' + e), ...EXPR.flatMap(e => ['blink_' + e, 
   ...['r', 'l'].flatMap(d => [0, 1, 2, 3, 4, 5, 6, 7].map(k => 'w' + d + k)), 'drzi_usmev', 'drzi_pusa', 'drzi_smich'];
 const fi = k => FR.indexOf(k);
 
-// ---------- soft piano: "God Rest Ye Merry, Gentlemen" (traditional), slow, with gentle left-hand arpeggios ----------
+// ---------- fallback music, only when the recorded one (assets/hudba.js) cannot load: soft synth piano, "God Rest Ye Merry, Gentlemen" (traditional), slow, with gentle left-hand arpeggios ----------
 // written in E minor, played MUSIC_KEY semitones higher: A minor, the key Chilly Gonzales plays it in on "A Very Chilly Christmas"
 const MUSIC_KEY = 5, KEYED = f => f * Math.pow(2, MUSIC_KEY / 12);
 let AC = null, musicOn = true, musicT = 0, musicGain = null;
@@ -53,12 +53,31 @@ function piano(freq, t, vol, len) {
     o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + len + 0.05);
   }
 }
+// The music: a carol in my own arrangement (src/hudba.py), two loops of the same length - a real piano and a "magical" orchestra
+// (celesta, harp, strings, choir, horn) - running together; every scene mixes them its own way.
+const MUSIC_VOL = 0.55, MIX = { prolog: [0.85, 0.45], thanks: [1, 1.25], intro: [0.95, 0.30], room: [1, 0.30], tree: [1, 0.45], satek: [1, 0.30], dinner: [1, 0.22], boats: [0.9, 0.55], snow: [0.7, 0.75], comet: [0.5, 1.3], sparks: [0.7, 0.9], tv: [0.5, 1.35], letter: [0.8, 0.9], end: [0.85, 1.1] };
+let stems = null, musicFail = false;
+{ const s = document.createElement('script'); s.async = true; s.src = 'assets/hudba.js'; s.onload = startMusic; s.onerror = () => { musicFail = true; startMusic(); }; document.head.appendChild(s); }
 function startAudio() {
-  if (AC) return;
+  if (AC) { if (AC.state === 'suspended' && !document.hidden) AC.resume(); return; }
   try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
-  musicGain = AC.createGain(); musicGain.gain.value = 0.11; musicGain.connect(AC.destination);
-  musicT = AC.currentTime + 0.3; scheduleMusic();
+  musicGain = AC.createGain(); musicGain.gain.value = 0; musicGain.connect(AC.destination); startMusic();
 }
+function startMusic() {      // called when the sound is allowed and again when the file arrives: the later of the two starts it
+  if (!AC || stems) return;
+  if (musicFail) { stems = []; musicGain.gain.value = musicOn ? 0.11 : 0; musicT = AC.currentTime + 0.3; scheduleMusic(); return; }
+  if (!window.HUDBA) return;
+  const H = window.HUDBA; stems = [];
+  const decode = b64 => new Promise((ok, no) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); AC.decodeAudioData(u.buffer, ok, no); });
+  Promise.all([decode(H.piano), decode(H.magic)]).then(bufs => {
+    const t = AC.currentTime + 0.15, m = MIX[mood()] || MIX.room; window.HUDBA = { len: H.len };       // the text copy is not needed any more
+    stems = bufs.map((b, i) => { const src = AC.createBufferSource(), gain = AC.createGain(); src.buffer = b; src.loop = true; src.loopStart = H.pad; src.loopEnd = H.pad + H.len; gain.gain.value = m[i]; src.connect(gain); gain.connect(musicGain); src.start(t, H.pad); return { gain, want: m[i] }; });
+    musicGain.gain.setValueAtTime(0, t); musicGain.gain.linearRampToValueAtTime(musicOn ? MUSIC_VOL : 0, t + 1.5);
+  }).catch(() => { musicFail = true; stems = null; startMusic(); });
+}
+const mood = () => scene === 'letter' && LT.stage === 'read' && LT.t > LETTER[8].at - 1 ? 'thanks' : scene === 'snow' && MG.comet ? 'comet' : scene === 'room' && sparkLit && sparkBurn < 1 ? 'sparks' : scene === 'room' && sofa.stage === 'letter' ? 'letter' : scene;
+function mixMusic() { if (!stems || !stems.length) return; const m = MIX[mood()] || MIX.room; stems.forEach((s, i) => { if (s.want !== m[i]) { s.want = m[i]; s.gain.gain.setTargetAtTime(m[i], AC.currentTime, 0.9); } }); }
+document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });      // silence when she puts the game aside
 function scheduleMusic() {
   if (!AC) return;
   const beat = 0.62;
@@ -79,7 +98,7 @@ function sfx(freq, dur = 0.12, type = 'square', vol = 0.08) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur);
 }
-function toggleMusic() { musicOn = !musicOn; if (musicGain) musicGain.gain.value = musicOn ? 0.11 : 0; }
+function toggleMusic() { musicOn = !musicOn; if (musicGain) { const t = AC.currentTime; musicGain.gain.cancelScheduledValues(t); musicGain.gain.setValueAtTime(musicOn ? (musicFail ? 0.11 : MUSIC_VOL) : 0, t); } }
 
 // ---------- helpers ----------
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -230,11 +249,18 @@ const SPOTS = {
 const ORDER = ['tree', 'table', 'door', 'sofa'];
 const activeSpot = () => ORDER[step];
 
+function minis(o) {      // every ornament she hangs brings a few small baubles with it, wherever there is room on the branches
+  const n = o.k === 'sparkler' ? 1 : 2, all = ornaments.flatMap(q => [{ x: q.x, y: q.y, r: 13 }, ...(q.mini || []).map(m => ({ x: m.x, y: m.y, r: 9 }))]), out = [], h = i => { const v = Math.sin(o.x * 12.9 + o.y * 78.2 + i * 37.7) * 43758.5; return v - Math.floor(v); };
+  for (let i = 0; i < 40 && out.length < n; i++) { const a = h(i) * Math.PI * 2, d = 13 + h(i + 50) * 22, x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d * 0.8; if (y > 44 && y < 154 && Math.abs(x - 178) < (y - 26) * 0.47 && all.every(q => Math.hypot(q.x - x, q.y - y) >= q.r)) { const k = ['mini_gold', 'mini_silver', 'mini_violet'][(ornaments.indexOf(o) + out.length) % 3]; out.push({ k, x, y }); all.push({ x, y, r: 9 }); } }
+  return out;
+}
 function drawTreeDecor(ox) {
   if (burnMark) { ctx.fillStyle = 'rgba(20,10,6,0.7)'; ctx.beginPath(); ctx.ellipse(burnMark.x - ox, burnMark.y, 6, 1.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(60,30,14,0.5)'; ctx.beginPath(); ctx.ellipse(burnMark.x - ox + 1, burnMark.y, 9, 2.4, 0, 0, Math.PI * 2); ctx.fill(); }   // the scorch mark: a memory for ever
   for (const o of ornaments) if (!o.fallen) {
     const age = T - (o.t0 || -9), sw = age < 2.4 ? Math.sin(age * 9) * 0.5 * Math.exp(-age * 1.9) : Math.sin(T * 0.9 + o.x) * 0.02;
-    ctx.save(); ctx.translate(Math.round(o.x - ox), Math.round(o.y) - 5); ctx.rotate(sw); ctx.translate(-Math.round(o.x - ox), -(Math.round(o.y) - 5)); drawOrnament(o.k, o.x - ox, o.y, 1); ctx.restore();
+    const hang = (k, x, y, up, a) => { x = Math.round(x - ox); y = Math.round(y); ctx.save(); ctx.translate(x, y - up); ctx.rotate(a); ctx.translate(-x, up - y); drawOrnament(k, x, y, 1); ctx.restore(); };
+    for (const m of o.mini || (o.mini = minis(o))) hang(m.k, m.x, m.y, 3, sw * 0.7);
+    hang(o.k, o.x, o.y, o.k === 'sparkler' ? 5 : 9, sw);
   }
   if (spark.fall) { const F = spark.fall; ctx.save(); ctx.translate(F.x - ox, F.y); ctx.rotate(F.r); rect(0, -5, 1, 10, '#3a3434'); ctx.restore(); if (!F.landed || Math.sin(T * 5) > 0) { rect(F.x - ox, F.y - 1, 2, 2, '#ff8a3a'); glow(F.x - ox, F.y, 8, 'rgba(255,140,60,A)', 0.5); } }
   if (step >= 3 && Math.abs(sab.x - 178) < 110 && !sparkLit && scene === 'room') sparkLit = true;
@@ -248,48 +274,19 @@ function drawTreeGlow() {
     for (let i = 0; i < 11; i++) { const a = Math.random() * Math.PI * 2, L = rand(4, 13) * p, x1 = x + Math.cos(a) * L, y1 = y + Math.sin(a) * L; ctx.strokeStyle = i % 3 ? 'rgba(255,226,150,0.85)' : 'rgba(255,255,240,0.95)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 2, y + Math.sin(a) * 2); ctx.lineTo(x1, y1); if (i % 3 === 0) { ctx.lineTo(x1 + rand(-3, 3), y1 + rand(-3, 3)); } ctx.stroke(); }
   }
 }
-const ORN = {
-  red: ['#d8343a', '#ff8a8a'], gold: ['#e8b440', '#fff0a0'], blue: ['#3a6ad8', '#a8c8ff'], silver: ['#b8bcc8', '#ffffff'],
-  violet: ['#6a3aa8', '#d0b0ff'], plum: ['#4a2370', '#a888e0'],
-};
+// gold, silver and violet ornaments, painted by src/ozdoby.py at twice the detail of the room: 46x48 for the box, 28x30 for the tree
+const ORN = ['violet', 'silverball', 'goldball', 'owl', 'sstar', 'moon', 'drop', 'sparkler', 'mini_gold', 'mini_silver', 'mini_violet'];
 function drawOrnament(k, x, y, s) {
-  x = Math.round(x); y = Math.round(y);
-  const glint = Math.sin(T * 2.2 + x * 0.7 + y) > 0.92;
-  if (k === 'violet' || k === 'plum') {         // violet glass bauble with a silver cap and a travelling glint
-    const [c, h] = ORN[k];
-    rect(x - 2 * s, y - 3 * s, 5 * s, 7 * s, c); rect(x - 3 * s, y - 2 * s, 7 * s, 5 * s, c); rect(x - 1 * s, y + 3 * s, 3 * s, s, '#3a1a5a');
-    rect(x - 1 * s, y - 2 * s, s, 2 * s, h); rect(x + 2 * s, y + 1 * s, s, s, '#9a70d0'); rect(x - 1 * s, y - 5 * s, 3 * s, 2 * s, '#d8dce8'); rect(x, y - 6 * s, s, s, '#a8acb8');
-    if (glint) rect(x - 2 * s, y - 2 * s, s, s, '#ffffff'); return;
+  x = Math.round(x); y = Math.round(y); const i = ORN.indexOf(k) * 46;
+  if (k !== 'sparkler' || s === 2) {
+    if (k.startsWith('mini')) ctx.drawImage(IMG.ozdoby, i, 48, 12, 13, x - 3, y - 3.5, 6, 6.5);
+    else if (s === 2) ctx.drawImage(IMG.ozdoby, i, 0, 46, 48, x - 11.5, y - 12.5, 23, 24);
+    else ctx.drawImage(IMG.ozdoby, i, 48, 28, 30, x - 7, y - 9, 14, 15);
+    const g = Math.sin(T * 1.7 + x * 0.7 + y * 1.3), r = s === 2 ? 3 : k.startsWith('mini') ? 1.5 : 2;      // now and then the glass catches a light
+    if (g > 0.94) { const q = r * (g - 0.94) / 0.06, gx = x - r * 1.1, gy = y - r * 0.8; ctx.fillStyle = '#ffffff'; ctx.fillRect(gx - q, gy, q * 2 + 0.5, 0.5); ctx.fillRect(gx, gy - q, 0.5, q * 2 + 0.5); }
+    return;
   }
-  if (k === 'silverball') {
-    rect(x - 2 * s, y - 3 * s, 5 * s, 7 * s, '#c8ccd8'); rect(x - 3 * s, y - 2 * s, 7 * s, 5 * s, '#c8ccd8'); rect(x + 1 * s, y, 2 * s, 3 * s, '#8a8ea0'); rect(x - 1 * s, y - 2 * s, s, 2 * s, '#ffffff');
-    rect(x - 3 * s, y, 7 * s, s, '#7a4ab8'); rect(x - 1 * s, y - 5 * s, 3 * s, 2 * s, '#d8dce8'); if (glint) rect(x + 1 * s, y - 2 * s, s, s, '#ffffff'); return;
-  }
-  if (k === 'owl') {                            // a little snowy owl
-    const w = '#eeeef4', g = '#b8bccc';
-    rect(x - 2 * s, y - 3 * s, 5 * s, 7 * s, w); rect(x - 3 * s, y - 1 * s, 7 * s, 4 * s, w); rect(x - 3 * s, y - 4 * s, s, s, g); rect(x + 3 * s, y - 4 * s, s, s, g);
-    rect(x - 2 * s, y - 2 * s, s, s, '#f0c040'); rect(x + 2 * s, y - 2 * s, s, s, '#f0c040'); rect(x, y - 1 * s, s, s, '#8a6a3a');
-    rect(x - 1 * s, y + 1 * s, s, s, g); rect(x + 1 * s, y + 2 * s, s, s, g); rect(x - 3 * s, y, s, 3 * s, g); rect(x + 3 * s, y, s, 3 * s, g); return;
-  }
-  if (k === 'sstar') {                          // silver star
-    const c = '#d8dce8';
-    for (let i = -3; i <= 3; i++) { rect(x + i * s, y, s, s, c); rect(x, y + i * s, s, s, c); }
-    for (let i = -1; i <= 1; i++) { rect(x + i * s, y + i * s, s, s, c); rect(x + i * s, y - i * s, s, s, c); }
-    rect(x, y, s, s, '#ffffff'); if (glint) { rect(x - 4 * s, y, s, s, '#ffffff'); rect(x + 4 * s, y, s, s, '#ffffff'); } return;
-  }
-  if (k === 'moon') {                           // silver crescent moon
-    const c = '#d8dce8';
-    rect(x - 2 * s, y - 3 * s, 2 * s, 7 * s, c); rect(x - 3 * s, y - 2 * s, s, 5 * s, c); rect(x, y - 4 * s, 2 * s, s, c); rect(x, y + 4 * s, 2 * s, s, c); rect(x - 2 * s, y - 2 * s, s, 2 * s, '#ffffff');
-    rect(x + 2 * s, y - 4 * s, s, s, '#9a70d0'); return;
-  }
-  if (k === 'wand') {                           // a little wand with a sparkling tip
-    for (let i = 0; i < 7; i++) rect(x - 3 * s + i * s, y + 3 * s - i * s, s, s, i < 2 ? '#2a1a12' : '#5a3a24');
-    rect(x - 3 * s, y + 3 * s, s, s, '#d8b060'); const tw = Math.sin(T * 6 + x) > 0; rect(x + 4 * s, y - 4 * s, s, s, tw ? '#ffffff' : '#c8a8ff'); if (tw) { rect(x + 3 * s, y - 4 * s, s, s, '#c8a8ff'); rect(x + 4 * s, y - 5 * s, s, s, '#c8a8ff'); } return;
-  }
-  if (ORN[k]) { const [c, h] = ORN[k]; rect(x - 2 * s, y - 2 * s, 5 * s, 5 * s, c); rect(x - 1 * s, y - 3 * s, 3 * s, 7 * s, c); rect(x - 3 * s, y - 1 * s, 7 * s, 3 * s, c); rect(x - 1 * s, y - 1 * s, s, s, h); rect(x, y - 4 * s, s, s, '#c8b060'); }
-  else if (k === 'cane') { for (let i = 0; i < 6; i++) rect(x, y - 3 * s + i * s, s, s, i % 2 ? '#ffffff' : '#d8343a'); rect(x + s, y - 4 * s, s, s, '#d8343a'); rect(x + 2 * s, y - 3 * s, s, s, '#ffffff'); }
-  else if (k === 'straw') { const c = '#f0d890'; for (let i = -3; i <= 3; i++) { rect(x + i * s, y, s, s, c); rect(x, y + i * s, s, s, c); if (Math.abs(i) < 3) { rect(x + i * s, y + i * s, s, s, c); rect(x + i * s, y - i * s, s, s, c); } } }
-  else if (k === 'sparkler') {
+  {
     rect(x, y - 4 * s, s, 9 * s, '#8a8a90'); rect(x, y - 5 * s, s, 4 * s, '#5a5a60');
     if (sparkLit && s === 1) {
       const tipY = y - 6 + Math.round(sparkBurn * 7);
@@ -298,7 +295,6 @@ function drawOrnament(k, x, y, s) {
       else if (Math.sin(T * 3 + x) > 0.7) rect(x, tipY + 1, 1, 1, '#ff6a2a');           // a last ember
     }
   }
-  else if (k === 'heart') { const c = '#a8643a', w = '#ffffff'; rect(x - 3 * s, y - 2 * s, 3 * s, 3 * s, c); rect(x + s, y - 2 * s, 3 * s, 3 * s, c); rect(x - 2 * s, y, 5 * s, 2 * s, c); rect(x - s, y + 2 * s, 3 * s, s, c); rect(x, y + 3 * s, s, s, c); rect(x - 2 * s, y - 2 * s, s, s, w); rect(x + 2 * s, y - 2 * s, s, s, w); }
 }
 function drawStar(x, y, s) {
   x = Math.round(x); y = Math.round(y);
@@ -846,15 +842,19 @@ const STORY = {
     D('ondra', 'Nebo jo, ale jen trošku a jenom štěstím. Otevři ho.', 'usmev'),
   ],
 };
-const LETTER = [
-  'Milá lásko,',
-  '',
-  'tady bude můj osobní vzkaz pro tebe.',
-  '(Ondra ho doplní před Vánocemi.)',
-  '',
-  'Veselé Vánoce.',
-  'Ondra',
+const LETTER = [      // [text, size, step to the next line, pause before it in seconds, letters per second]
+  ['Mělo by tady být nějaké velké', 12, 15, 0.6, 24],
+  ['emoční potvrzení.', 12, 22, 0, 24],
+  ['Ale, Sabrielo,', 12, 15, 1.6, 18],
+  ['podle mě jsi těmito pár minutami,', 12, 15, 0.5, 24],
+  ['které jsi se mnou zažila aspoň na dálku,', 12, 15, 0, 24],
+  ['zažila všechno, co jsem ti chtěl říct,', 12, 15, 0.3, 24],
+  ['a všechno to, co jsi chtěla číst.', 12, 22, 0.2, 24],
+  ['Takže jen:', 12, 15, 1.6, 14],
+  ['Děkuji za to, že jsi.', 19, 22, 1.2, 9],
+  ['Ondra', 13, 0, 1.4, 9],
 ];
+{ let t = 0; for (const l of LETTER) { t += l[3]; l.at = t; t += l[0].length / l[4]; } LETTER.end = t; }
 
 function interact(spot) {
   if (spot !== activeSpot()) {
@@ -865,6 +865,28 @@ function interact(spot) {
   if (spot === 'table') say(STORY.satekIntro, startSatek);
   if (spot === 'door') say(STORY.outside, startSnow);
   if (spot === 'sofa') { sofa.stage = 'walk'; }
+}
+
+// ---------- prologue: a crowd of lights and falling snow; then time stops, and only two lights are left ----------
+const PROLOG = [['Vím, že teď trávíš Vánoce v Krmelíně', 'se spoustou lidí, s rodinou,', 'a je to celé o velkém potkávání.'], ['Ale tohle je moment, kdy chci,', 'ať se i v tom můžeš zastavit'], ['a prožít aspoň pár minut', 'těch nejintimnějších Vánoc se mnou.']];
+const PRO = { page: 0, t: 0, out: 0, speed: 1, clock: 0, calm: 0 };
+const CROWD = Array.from({ length: 46 }, (_, i) => ({ x: rand(-20, VW + 20), y: rand(20, VH), r: rand(7, 24), v: rand(8, 26) * (i % 2 ? 1 : -1), w: rand(0, 6), c: ['255,190,110', '255,214,150', '255,150,96', '255,226,190', '214,170,255'][i % 5] }));
+const FLAKES = Array.from({ length: 90 }, () => ({ x: rand(0, VW), y: rand(0, VH), z: rand(0.4, 1.6), w: rand(0, 6) }));
+const proLen = p => 0.5 + PROLOG[p].length * 1.3;
+function prologTap() { if (PRO.out || PRO.t < 1.2) return; if (PRO.t < proLen(PRO.page)) { PRO.t = proLen(PRO.page); return; } PRO.out = 0.001; }
+function drawProlog(dt) {
+  PRO.t += dt; const want = [1, 0, 0][PRO.page]; PRO.speed += (want - PRO.speed) * (1 - Math.exp(-dt * 1.6)); PRO.clock += dt * PRO.speed; PRO.calm += ((PRO.page === 0 ? 0 : PRO.page === 1 ? 0.62 : 1) - PRO.calm) * (1 - Math.exp(-dt * 1.1));
+  if (PRO.out) { PRO.out += dt / 0.9; if (PRO.out >= 1) { PRO.out = 0; PRO.t = 0; if (++PRO.page >= PROLOG.length) { PRO.page = PROLOG.length - 1; PRO.t = 99; PRO.out = 0.999; scene = 'intro'; } } }
+  const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#0d0c22'); g.addColorStop(0.6, '#1c1230'); g.addColorStop(1, '#2c1826'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  const near = PRO.page === 2 ? ease(Math.min(1, PRO.t / 4)) : 0, two = PRO.calm;
+  additive(() => {
+    CROWD.forEach((c, i) => { const span = VW + 80, x = ((c.x + c.v * PRO.clock + 40) % span + span) % span - 40, y = c.y + Math.sin(PRO.clock * 1.3 + c.w) * 5; stamp(stampDisc(c.c), x, y, c.r, (0.20 + 0.08 * Math.sin(PRO.clock * 2 + c.w)) * Math.max(0, 1 - two * 1.02) ** 1.4); });
+    for (const [s, c] of [[-1, '255,196,120'], [1, '206,164,255']]) { const x = VW / 2 + s * (64 - near * 48) + Math.sin(T * 0.5 + s) * 1.5, y = 146 + Math.sin(T * 0.8 + s * 2) * 2; stamp(stampDisc(c), x, y, 22, 0.34 * two); stamp(stampGlow(c), x, y, 46, 0.30 * two); }      // the two of them, coming closer
+  });
+  ctx.fillStyle = '#ffffff'; for (const f of FLAKES) { const y = (f.y + PRO.clock * 26 * f.z) % (VH + 8) - 4, x = f.x + Math.sin(PRO.clock * 0.9 + f.w) * 7 * f.z; ctx.globalAlpha = 0.25 + 0.35 * Math.min(1, f.z); ctx.fillRect(x, y, f.z, f.z); } ctx.globalAlpha = 1;      // on the second page the snow hangs still in the air
+  const lines = PROLOG[PRO.page], y0 = 74 - lines.length * 11, gone = PRO.out ? Math.min(1, PRO.out) : 0;
+  lines.forEach((l, i) => { const a = clamp((PRO.t - 0.5 - i * 1.3) / 1.2, 0, 1) * (1 - gone); if (a <= 0) return; const yy = y0 + i * 23 + (1 - ease(a)) * 3; ctx.globalAlpha = a * 0.6; text(l, VW / 2 + 0.7, yy + 0.9, 17, '#05030c', 'center', true, 'Rukopis'); ctx.globalAlpha = a; text(l, VW / 2, yy, 17, '#fff0d4', 'center', true, 'Rukopis'); }); ctx.globalAlpha = 1;
+  if (!gone && PRO.t > proLen(PRO.page) + 1) drawHint('Ťukni', 208, (0.45 + 0.25 * Math.sin(T * 2.4)) * Math.min(1, PRO.t - proLen(PRO.page) - 1));
 }
 
 // ---------- intro: unwrap the gift ----------
@@ -1173,16 +1195,12 @@ function inTree(x, y) { const top = 26, base = 160; if (y < top || y > base) ret
 const BOXC = { x: 283, y: 14, col: i => 303 + i * 32, row: j => 47 + j * 29 };       // the velvet ornament box
 function startTree() {
   scene = 'tree';
-  const kinds = ['violet', 'sparkler', 'silverball', 'owl', 'sparkler', 'sstar', 'plum', 'sparkler', 'moon', 'sparkler', 'wand', 'sparkler'];
+  const kinds = ['violet', 'sparkler', 'silverball', 'owl', 'sparkler', 'sstar', 'goldball', 'sparkler', 'moon', 'sparkler', 'drop', 'sparkler'];
   MG.tray = kinds.map((k, i) => { const x = BOXC.col(i % 3), y = BOXC.row(Math.floor(i / 3)); return { k, x, y, home: [x, y], placed: false }; });
   MG.drag = null; MG.star = null; MG.done = false; MG.happy = 0;
   sab.x = sab.tx = 262; ondra.x = ondra.tx = 300;
 }
-function drawTrayItem(o, x, y) {
-  if (o.k !== 'sparkler') { drawOrnament(o.k, x, y, 2); return; }
-  rect(x, y - 9, 1, 19, '#8a8a94'); rect(x + 1, y - 9, 1, 19, '#5c5c68'); rect(x - 1, y - 10, 4, 10, '#7a7480'); rect(x - 1, y - 10, 1, 10, '#a8a0b0'); rect(x + 2, y - 7, 1, 7, '#4a4652'); rect(x, y + 9, 2, 1, '#c8c8d4');      // wire with a grey coating
-  for (let i = 0; i < 3; i++) if (Math.sin(T * 2.4 + i * 2 + x) > 0.8) rect(x - 1 + i, y - 9 + i * 3, 1, 1, '#ffffff');
-}
+const drawTrayItem = (o, x, y) => drawOrnament(o.k, x, y, 2);
 function drawTreeGame(dt) {
   const cg = 178 - 120; camX += (cg - camX) * (1 - Math.exp(-dt * 5)); if (Math.abs(cg - camX) > 260) camX = cg; camX = snapPx(camX);
   drawRoomBase(dt);
@@ -1711,14 +1729,15 @@ function drawLetterScene(dt) {
     if (LT.stage === 'unfold' && t > 1.5) { LT.stage = 'read'; LT.t = 0; burst(VW / 2, 112, 40, ['#fff3b0', '#d8b0ff', '#ffd27a'], 90, 30); bell(); }
     if (LT.stage === 'read') {
       // magic ink: each line writes itself in, a golden spark rides the pen
-      let shown = Math.floor(t * 28), py = y + 22;
-      LETTER.forEach((ln, i) => { const n = Math.max(0, Math.min(ln.length, shown)); shown -= ln.length + 4;
-        if (n > 0) text(ln.slice(0, n), x + 18, py, i === 0 ? 13 : 11, '#3a1e28', 'left', i === 0, 'Rukopis');
-        if (n > 0 && n < ln.length) { ctx.globalCompositeOperation = 'lighter'; glow(x + 18 + n * 5.2, py - 4, 6, 'rgba(255,220,140,A)', 0.8); ctx.globalCompositeOperation = 'source-over'; }
-        py += i === 0 ? 20 : 16; });
+      let py = y + 16; const thanks = LETTER[8].at;
+      if (t > thanks) additive(() => { ctx.save(); ctx.scale(1, 0.3); stamp(stampGlow('255,196,110'), x + 84, (y + 153) / 0.3, 95, 0.22 * Math.min(1, (t - thanks) / 2) * (0.85 + 0.15 * Math.sin(T * 2))); ctx.restore(); });      // the paper warms up under the last sentence
+      for (const [ln, size, dy, , cps, at = 0] of LETTER.map(l => [...l, l.at])) { const n = clamp(Math.floor((t - at) * cps), 0, ln.length);
+        if (n > 0) text(ln.slice(0, n), x + 18, py, size, '#3a1e28', 'left', true, 'Rukopis');
+        if (n > 0 && n < ln.length) { ctx.font = `bold ${size * 1.18}px Rukopis, Georgia, serif`; glow(x + 18 + ctx.measureText(ln.slice(0, n)).width, py + size * 0.6, 6, 'rgba(255,220,140,A)', 0.8); }
+        py += dy; }
       ctx.globalAlpha = Math.min(1, Math.max(0, (t - 3) / 1)); drawSeal(x + w - 28, y + h - 22); ctx.globalAlpha = 1;
-      LT.total = LETTER.reduce((n, l) => n + l.length + 4, 0) / 28; LT.done = t > LT.total + 1.2;
-      if (Math.random() < 0.06) burst(rand(30, 370), rand(10, 60), 8, ['#ffe680', '#d8b0ff', '#9cc4ff'], 40, 20);
+      LT.done = t > LETTER.end + 2.5;
+      if (t < thanks - 1.5 && Math.random() < 0.03) burst(rand(30, 370), rand(10, 60), 6, ['#ffe680', '#d8b0ff', '#9cc4ff'], 40, 20);      // it falls quiet before the end
     }
   }
   for (const c of LT.crumbs) { c.life -= dt; c.vy += 200 * dt; c.x += c.vx * dt; c.y += c.vy * dt; if (c.life > 0) rect(c.x, Math.min(c.y, 176), 2, 2, c.life > 0.6 ? '#8a1c2a' : '#5a0e18'); }
@@ -1756,7 +1775,7 @@ function drawLetter(dt) {
   { const x = 346, y = 178; rect(x - 6, y + 8, 13, 4, '#a8803a'); rect(x - 6, y + 8, 13, 1, '#f0cc80'); rect(x - 3, y - 14, 7, 22, '#f0dcc0'); rect(x + 2, y - 14, 2, 22, '#c8a888'); rect(x - 3, y - 14, 7, 1, '#fff6e0'); rect(x, y - 16, 1, 2, '#2a1a14');
     candleFlame(x, y - 15, Math.sin(T * 12) * Math.sin(T * 5) * 1.2, 1.2, fl); additive(() => { ctx.save(); ctx.scale(1, 0.2); stamp(stampGlow('255,170,90'), x, (y + 12) / 0.2, 80, 0.4 * fl); ctx.restore(); }); }
   additive(() => { for (const d of DUST) { d.y -= d.v * dt; d.x += Math.sin(T * 0.6 + d.w) * 4 * dt; if (d.y < -4) { d.y = VH + 4; d.x = rand(0, VW); } stamp(stampGlow(d.w > 3 ? '255,214,130' : '200,160,255'), d.x, d.y, d.s, 0.5 + 0.4 * Math.sin(T * 1.6 + d.w * 3)); } });       // golden dust instead of snow: we are indoors
-  if (LT.stage === 'read' && LT.done) drawHint('Ťukni, až dočteš', 209, 0.7 + 0.3 * Math.sin(T * 3));
+  if (LT.stage === 'read' && LT.done) drawHint('Ťukni, až budeš chtít', 209, 0.7 + 0.3 * Math.sin(T * 3));
   if (fade < 1) { ctx.globalAlpha = 1 - fade; rect(0, 0, VW, VH, '#000'); ctx.globalAlpha = 1; }
 }
 
@@ -1820,11 +1839,11 @@ function drawEnd(dt) {
   updParticles(dt);
 }
 // a clean copy of every state object, so the evening can start again without reloading the page
-const STATE = { sab, ondra, coat, spark, sofa, OWL, LT, TV, intro }, FRESH = JSON.stringify(STATE);
+const STATE = { PRO, sab, ondra, coat, spark, sofa, OWL, LT, TV, intro }, FRESH = JSON.stringify(STATE);
 function restart() {
   const f = JSON.parse(FRESH); for (const k in STATE) { for (const q in STATE[k]) delete STATE[k][q]; Object.assign(STATE[k], f[k]); }
   for (const k in MG) delete MG[k]; ornaments.length = 0; particles = []; paperC = null; treeStar = coatHung = sparkLit = gifts = false; burnMark = null; sparkBurn = sparkT = 0; lampK = 1; step = 0; camX = 0; fade = 0; dialog = null; pendingAction = null;
-  sab.blinkAt = T + 2; ondra.blinkAt = T + 3; scene = 'intro';
+  sab.blinkAt = T + 2; ondra.blinkAt = T + 3; scene = 'prolog';
 }
 
 // ---------- input ----------
@@ -1834,7 +1853,8 @@ cv.addEventListener('pointerdown', e => {
   const [x, y] = pos(e);
   if (x > VW - 24 && y < 18) { toggleMusic(); return; }
   if (dialog) { dialogAdvance(); return; }
-  if (scene === 'intro') introDown(x, y);
+  if (scene === 'prolog') prologTap();
+  else if (scene === 'intro') introDown(x, y);
   else if (scene === 'letter') letterDown(x, y);
   else if (scene === 'end') endDown(x, y);
   else if (scene === 'room') {
@@ -1858,6 +1878,7 @@ window.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') {
     if (dialog) dialogAdvance();
     else if (scene === 'room') { const k = [activeSpot(), ...ORDER].find(k => k && Math.abs(sab.x - SPOTS[k].x) < 50); if (k) interact(k); }
+    else if (scene === 'prolog') prologTap();
     else if (scene === 'intro') { if (intro.stage === 0) untie(); else if (intro.stage === 1) finishPaper(); else introDown(200, 150); }
   }
   if (scene === 'room' && !dialog) { if (e.key === 'ArrowLeft') sab.tx = clamp(sab.x - 40, 30, ROOM_W - 30); if (e.key === 'ArrowRight') sab.tx = clamp(sab.x + 40, 30, ROOM_W - 30); }
@@ -1866,12 +1887,13 @@ window.addEventListener('keyup', e => { if (scene === 'snow') MG.keys[e.key] = f
 
 // ---------- main loop ----------
 let last = 0;
-const FXA = { intro: 0.3, room: 0.38, tree: 0.38, dinner: 0.42, boats: 0.42, satek: 0.4, tv: 0.5, snow: 0.55, letter: 0.3, end: 0.55 }, FXV = { tv: 0, snow: 0.3, intro: 0.35 };   // how much each scene glows / darkens at the edges
+const FXA = { prolog: 0.35, intro: 0.3, room: 0.38, tree: 0.38, dinner: 0.42, boats: 0.42, satek: 0.4, tv: 0.5, snow: 0.55, letter: 0.3, end: 0.55 }, FXV = { prolog: 0.5, tv: 0, snow: 0.3, intro: 0.35 };   // how much each scene glows / darkens at the edges
 function frame(ts) {
   watchSpeed((ts - last) / 1000 || 0);
-  const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; T += dt;
+  const dt = clamp((ts - last) / 1000 || 0, 0, 0.05); last = ts; T += dt; mixMusic();
   ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; beginFrame();
   if (scene === 'loading') { rect(0, 0, VW, VH, '#0d0b14'); text('Načítám...', VW / 2, VH / 2, 12, '#f3e6c8', 'center'); }
+  else if (scene === 'prolog') { RECT_SNAP = false; try { drawProlog(dt); } finally { RECT_SNAP = true; } }
   else if (scene === 'intro') { RECT_SNAP = false; try { drawGift(dt); } finally { RECT_SNAP = true; } }   // pixel-art sprites, but moving smoothly
   else if (scene === 'room') {
     const arrived = moveChar(sab, dt);
@@ -1901,13 +1923,13 @@ function frame(ts) {
   if (scene !== 'loading') text(musicOn ? '♪' : '♪̸', VW - 12, 4, 11, '#e8d8b0', 'center');
   requestAnimationFrame(frame);
 }
-Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_venku.png'), load('lampy', 'assets/obyvak_lampy.png'), load('lesA', 'assets/les_daleko.png'), load('lesB', 'assets/les_blizko.png'), load('dum', 'assets/dum.png'), load('dumV', 'assets/dum_velky.png'), load('lucerna', 'assets/lucerna.png'), load('stul', 'assets/stul.png'),
+Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_venku.png'), load('lampy', 'assets/obyvak_lampy.png'), load('lesA', 'assets/les_daleko.png'), load('lesB', 'assets/les_blizko.png'), load('dum', 'assets/dum.png'), load('dumV', 'assets/dum_velky.png'), load('lucerna', 'assets/lucerna.png'), load('stul', 'assets/stul.png'), load('ozdoby', 'assets/ozdoby.png'),
   ...['16px Hra', 'bold 16px Rukopis'].map(f => document.fonts ? document.fonts.load(f, 'aěšř').catch(() => {}) : 0),  load('sabriela', 'assets/sabriela.png'), load('ondra', 'assets/ondra.png'), load('sabriela_noc', 'assets/sabriela_noc.png'), load('kabat', 'assets/kabat.png')])
   .then(() => {
     ['sabriela', 'ondra', 'sabriela_noc'].forEach(makeRims);
-    scene = 'intro';
+    scene = 'prolog';
     const jump = new URLSearchParams(location.search).get('s');   // test shortcut: ?s=tree|dinner|boats|snow|gifts|letter
-    if (jump) { scene = 'room'; ({ tree: startTree, dinner: startDinner, boats: startBoats, snow: startSnow, letter: () => { treeStar = true; sparkBurn = 1; scene = 'letter'; }, end: () => { [['violet', 160, 80], ['silverball', 196, 104], ['owl', 172, 122], ['plum', 206, 140], ['sstar', 150, 132], ['moon', 184, 66]].forEach(([k, x, y]) => ornaments.push({ k, x, y })); startEnd(); },
+    if (jump) { scene = 'room'; ({ intro: () => { scene = 'intro'; }, tree: startTree, dinner: startDinner, boats: startBoats, snow: startSnow, letter: () => { treeStar = true; sparkBurn = 1; scene = 'letter'; }, end: () => { [['violet', 160, 80], ['silverball', 196, 104], ['owl', 172, 122], ['goldball', 206, 140], ['sstar', 150, 132], ['moon', 184, 66]].forEach(([k, x, y]) => ornaments.push({ k, x, y })); startEnd(); },
       sofa: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 700; ondra.x = ondra.tx = 660; },
       satek: () => { startSatek(); },
       sparks: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 100; ondra.x = ondra.tx = 150; spark.stage = 'back'; },

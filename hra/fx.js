@@ -100,7 +100,7 @@ function backdrop(x, y, w, dt, disc = 1) {
     ROOM.flames.forEach(([a, b], i) => put(a, b, i, 12, 0.42 * (0.4 + 0.6 * lampK), '255,170,90'));
     ROOM.village.forEach(([a, b], i) => put(a, b, i, 8, 0.3, '255,200,110'));
     put(ROOM.star[0], ROOM.star[1], 1, 26, 0.3, '255,236,190'); if (treeStar) put(178, 20, 2, 30, 0.4, '255,220,130');
-    ornaments.forEach((o, i) => { if (o.k !== 'sparkler') put(o.x, o.y, i, 8, 0.2, o.k === 'violet' || o.k === 'plum' ? '170,120,255' : '210,220,255'); else if (sparkLit && !o.fallen && sparkBurn < 1) put(o.x, o.y, i, 13 + 3 * Math.sin(T * 21 + i), 0.6, '255,232,170'); });
+    ornaments.forEach((o, i) => { if (o.k !== 'sparkler') put(o.x, o.y, i, 8, 0.2, { violet: '170,120,255', drop: '170,120,255', goldball: '255,214,130', moon: '255,214,130' }[o.k] || '210,220,255'); else if (sparkLit && !o.fallen && sparkBurn < 1) put(o.x, o.y, i, 13 + 3 * Math.sin(T * 21 + i), 0.6, '255,232,170'); });
   });
 }
 
