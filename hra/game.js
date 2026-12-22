@@ -55,7 +55,7 @@ function piano(freq, t, vol, len) {
 }
 // The music: a carol in my own arrangement (src/hudba.py), two loops of the same length - a real piano and a "magical" orchestra
 // (celesta, harp, strings, choir, horn) - running together; every scene mixes them its own way.
-const MUSIC_VOL = 0.55, MIX = { prolog: [0.85, 0.45], thanks: [1, 1.25], intro: [0.95, 0.30], room: [1, 0.30], tree: [1, 0.45], satek: [1, 0.30], dinner: [1, 0.22], boats: [0.9, 0.55], snow: [0.7, 0.75], comet: [0.5, 1.3], sparks: [0.7, 0.9], tv: [0.5, 1.35], letter: [0.8, 0.9], end: [0.85, 1.1] };
+const MUSIC_VOL = 0.55, MIX = { prolog: [0.85, 0.45], ticho: [0.32, 0], thanks: [1, 1.25], intro: [0.95, 0.30], room: [1, 0.30], tree: [1, 0.45], satek: [1, 0.30], dinner: [1, 0.22], boats: [0.9, 0.55], snow: [0.7, 0.75], comet: [0.5, 1.3], sparks: [0.7, 0.9], tv: [0.5, 1.35], letter: [0.8, 0.9], end: [0.85, 1.1] };
 let stems = null, musicFail = false;
 { const s = document.createElement('script'); s.async = true; s.src = 'assets/hudba.js'; s.onload = startMusic; s.onerror = () => { musicFail = true; startMusic(); }; document.head.appendChild(s); }
 function startAudio() {
@@ -75,7 +75,7 @@ function startMusic() {      // called when the sound is allowed and again when 
     musicGain.gain.setValueAtTime(0, t); musicGain.gain.linearRampToValueAtTime(musicOn ? MUSIC_VOL : 0, t + 1.5);
   }).catch(() => { musicFail = true; stems = null; startMusic(); });
 }
-const mood = () => scene === 'letter' && LT.stage === 'read' && LT.t > LETTER[8].at - 1 ? 'thanks' : scene === 'snow' && MG.comet ? 'comet' : scene === 'room' && sparkLit && sparkBurn < 1 ? 'sparks' : scene === 'room' && sofa.stage === 'letter' ? 'letter' : scene;
+const mood = () => scene === 'prolog' && PRO.page === 1 ? 'ticho' : scene === 'letter' && LT.stage === 'read' && LT.t > LETTER[8].at - 1 ? 'thanks' : scene === 'snow' && MG.comet ? 'comet' : scene === 'room' && sparkLit && sparkBurn < 1 ? 'sparks' : scene === 'room' && sofa.stage === 'letter' ? 'letter' : scene;
 function mixMusic() { if (!stems || !stems.length) return; const m = MIX[mood()] || MIX.room; stems.forEach((s, i) => { if (s.want !== m[i]) { s.want = m[i]; s.gain.gain.setTargetAtTime(m[i], AC.currentTime, 0.9); } }); }
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });      // silence when she puts the game aside
 function scheduleMusic() {
@@ -892,7 +892,7 @@ function interact(spot) {
 }
 
 // ---------- prologue: a crowd of lights and falling snow; then time stops, and only two lights are left ----------
-const PROLOG = [['Vím, že teď trávíš Vánoce v Krmelíně', 'se spoustou lidí, s rodinou,', 'a je to celé o velkém potkávání.'], ['Ale tohle je moment, kdy chci,', 'ať se i v tom můžeš zastavit'], ['a prožít aspoň pár minut', 'těch nejintimnějších Vánoc se mnou.']];
+const PROLOG = [['V Krmelíně je plno.', 'Rodina, lidi, potkávání.'], ['Tady je ticho.'], ['A pár minut Vánoc', 'jen pro nás dva.']];
 const PRO = { page: 0, t: 0, out: 0, speed: 1, clock: 0, calm: 0 };
 const CROWD = Array.from({ length: 46 }, (_, i) => ({ x: rand(-20, VW + 20), y: rand(20, VH), r: rand(7, 24), v: rand(8, 26) * (i % 2 ? 1 : -1), w: rand(0, 6), c: ['255,190,110', '255,214,150', '255,150,96', '255,226,190', '214,170,255'][i % 5] }));
 const FLAKES = Array.from({ length: 90 }, () => ({ x: rand(0, VW), y: rand(0, VH), z: rand(0.4, 1.6), w: rand(0, 6) }));
