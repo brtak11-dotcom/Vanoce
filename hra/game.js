@@ -6,10 +6,20 @@ const cv = document.getElementById('c');
 let ctx = cv.getContext('2d');
 let textQueue = null;   // while drawing into a low-res buffer, text is queued and drawn crisp afterwards
 let S = 1;
+let Q = 1;               // drops a little on slow machines, so the picture keeps moving smoothly
 function resize() {
-  S = Math.min(window.innerWidth / VW, window.innerHeight / VH);
+  const fit = Math.min(window.innerWidth / VW, window.innerHeight / VH);
+  S = Math.max(1, Math.min(fit * (window.devicePixelRatio || 1), Math.max(fit, 4)) * Q);
   cv.width = Math.round(VW * S); cv.height = Math.round(VH * S);
-  cv.style.marginTop = Math.max(0, (window.innerHeight - cv.height) / 2) + 'px';
+  cv.style.width = Math.round(VW * fit) + 'px'; cv.style.height = Math.round(VH * fit) + 'px';
+  cv.style.marginTop = Math.max(0, (window.innerHeight - VH * fit) / 2) + 'px';
+}
+let slowT = 0, slowN = 0;
+function watchSpeed(raw) {          // forty slow frames in a row: render slightly smaller
+  if (raw > 0.4 || document.hidden) { slowT = slowN = 0; return; }
+  slowT += raw; if (++slowN < 40) return;
+  if (slowT / slowN > 0.03 && S > 1.8) { Q *= 0.82; resize(); }
+  slowT = slowN = 0;
 }
 window.addEventListener('resize', resize); resize();
 
@@ -17,7 +27,8 @@ window.addEventListener('resize', resize); resize();
 const IMG = {};
 function load(name, src) { return new Promise(r => { const i = new Image(); i.onload = () => { IMG[name] = i; r(); }; i.src = src; }); }
 const EXPR = ['usmev', 'smich', 'neutral', 'prekvapeni', 'pusa', 'smutek', 'placka', 'zamracena', 'vztek'];
-const FR = [...EXPR.map(e => 'stoji_' + e), ...EXPR.flatMap(e => ['blink_' + e, 'talk_' + e]), 'krokA', 'krokB', 'krokC', 'mava', 'ukazuje', 'zada'];
+const FR = [...EXPR.map(e => 'stoji_' + e), ...EXPR.flatMap(e => ['blink_' + e, 'talk_' + e]), 'krokA', 'krokB', 'krokC', 'mava', 'ukazuje', 'zada',
+  ...['r', 'l'].flatMap(d => [0, 1, 2, 3, 4, 5, 6, 7].map(k => 'w' + d + k)), 'drzi_usmev', 'drzi_pusa', 'drzi_smich'];
 const fi = k => FR.indexOf(k);
 
 // ---------- soft piano: "God Rest Ye Merry, Gentlemen" (traditional), slow, in E minor, with gentle left-hand arpeggios ----------
@@ -75,11 +86,12 @@ let RECT_SNAP = true;   // false in the intro: everything glides at screen-pixel
 function rect(x, y, w, h, c) { ctx.fillStyle = c; if (RECT_SNAP) ctx.fillRect(Math.round(x), Math.round(y), w, h); else ctx.fillRect(x, y, w, h); }
 function text(t, x, y, size = 9, col = '#f3e6c8', align = 'left', bold = false, fam = null) {
   if (textQueue) { textQueue.push([t, x, y, size, col, align, bold, ctx.globalAlpha, ctx.getTransform(), fam]); return; }
-  ctx.font = `${bold ? 'bold ' : ''}${size}px ${fam || '"Trebuchet MS", "Segoe UI", sans-serif'}`;
+  const hand = fam === 'Rukopis';
+  ctx.font = hand ? `bold ${size * 1.18}px Rukopis, Georgia, serif` : `${size * 1.2}px Hra, "Trebuchet MS", sans-serif`;
   ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'top'; ctx.fillText(t, x, y);
 }
 function wrap(t, maxW, size) {
-  ctx.font = `${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
+  ctx.font = `${size * 1.2}px Hra, "Trebuchet MS", sans-serif`;
   const words = t.split(' '), lines = []; let cur = '';
   for (const w of words) { const n = cur ? cur + ' ' + w : w; if (ctx.measureText(n).width > maxW && cur) { lines.push(cur); cur = w; } else cur = n; }
   if (cur) lines.push(cur); return lines;
@@ -113,14 +125,16 @@ function drawDialog(dt) {
   dialog.shown = Math.min(L.t.length, dialog.shown + dt * 40);
   if (L.who === 'ondra') ondra.expr = L.e || 'usmev';
   if (L.who === 'sabriela') sab.expr = L.e || 'usmev';
-  const by0 = scene === 'dinner' ? 178 : 160, bh = VH - 6 - by0;
-  ctx.globalAlpha = 0.9; rect(6, by0, VW - 12, bh, '#17131f'); ctx.globalAlpha = 1;
-  ctx.strokeStyle = '#e8d8b0'; ctx.lineWidth = 1; ctx.strokeRect(6.5, by0 + 0.5, VW - 13, bh - 1);
+  dialog.open = Math.min(1, (dialog.open || 0) + dt * 5);
+  const bh = 48, by0 = VH - 6 - bh + (1 - ease(dialog.open)) * 30, his = L.who === 'ondra';
+  drawPanel(6, by0, VW - 12, bh);
   const name = { ondra: 'Ondra', sabriela: 'Sabriela' }[L.who];
-  if (name) text(name, 14, by0 + 4, 9, L.who === 'ondra' ? '#9cc4ff' : '#ffb0c8', 'left', true);
-  const lines = wrap(L.t.slice(0, Math.floor(dialog.shown)), VW - 32, 10);
-  lines.forEach((ln, k) => text(ln, 14, by0 + (name ? 16 : 8) + k * 11, 10, '#f3e6c8'));
-  if (dialog.shown >= L.t.length && Math.floor(T * 2) % 2) text('▼', VW - 18, VH - 19, 8, '#e8d8b0');
+  if (name) {                                   // the name sits on a little tab over the edge of the panel
+    const w = his ? 42 : 52; rect(14, by0 - 8, w, 13, his ? '#24406e' : '#6e2848'); rect(14, by0 - 8, w, 1, his ? '#7aa8ec' : '#f08cb0'); rect(13, by0 - 7, 1, 11, '#d9b36a'); rect(14 + w, by0 - 7, 1, 11, '#d9b36a'); rect(14, by0 - 9, w, 1, '#d9b36a');
+    text(name, 14 + w / 2, by0 - 7.5, 9.5, his ? '#d2e4ff' : '#ffdbe8', 'center');
+  }
+  wrap(L.t, VW - 40, 11).reduce((n, ln, k) => { const m = Math.floor(dialog.shown) - n; if (m > 0) text(ln.slice(0, m), 18, by0 + 9 + k * 12.5, 11, '#f8ecd2'); return n + ln.length + 1; }, 0);   // wrap the whole line first, so words never jump
+  if (dialog.shown >= L.t.length) { const y = by0 + bh - 11 + Math.round(Math.sin(T * 5)); rect(VW - 22, y, 7, 1, '#f6e0a8'); rect(VW - 21, y + 1, 5, 1, '#f6e0a8'); rect(VW - 20, y + 2, 3, 1, '#f6e0a8'); rect(VW - 19, y + 3, 1, 1, '#f6e0a8'); }
 }
 
 // ---------- characters & room ----------
@@ -142,40 +156,62 @@ let camX = 0, T = 0, scene = 'loading', step = 0, fade = 0, pendingAction = null
 const ornaments = [];   // placed on the tree in minigame 1 (room coords)
 let treeStar = false, gifts = false;
 
-const ROOM_LIGHTS = [[178, 60, 1.0], [336, 93, 0.8], [599, 63, 1.0], [690, 131, 0.7], [34, 72, 0.5]];   // tree, pendant, floor lamp, reading lamp, paper star
-function drawChar(ch, feetY, extraFrame) {
-  let f = fi(faceFrame(ch));
-  if (extraFrame) f = fi(extraFrame);
-  else if (Math.abs(ch.tx - ch.x) > 1) f = fi(['krokA', 'krokB', 'krokC', 'krokB'][Math.floor(ch.walk * 8) % 4]);
-  const x = Math.round(ch.x - 32 - camX), y = feetY - 125 + (Math.sin(T * 1.6 + (ch === ondra ? 1.3 : 0)) > 0.75 ? -1 : 0);   // a slow breath
-  // soft shadows on the floor, one from each nearby light, cast away from it
-  if (!ch.sit) for (const [lx, ly, p] of ROOM_LIGHTS) {
-    const dx = ch.x - lx; if (Math.abs(dx) > 220) continue;
-    const a = 0.22 * p * (1 - Math.abs(dx) / 220), len = 10 + Math.min(40, Math.abs(dx) * 0.25);
-    ctx.save(); ctx.translate(ch.x - camX + Math.sign(dx) * len * 0.5, feetY + 1); ctx.scale(1, 0.18);
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 14 + len * 0.6); g.addColorStop(0, `rgba(20,10,16,${a})`); g.addColorStop(1, 'rgba(20,10,16,0)');
-    ctx.fillStyle = g; ctx.fillRect(-60, -60, 120, 120); ctx.restore();
+// every lamp, flame and screen in the room; the same list lights the walls, the furniture and the two of them
+let lampK = 1, lightNow = [];
+function roomLights() {
+  const k = lampK, tv = tvShow(), fl = 0.86 + 0.09 * Math.sin(T * 13) * Math.sin(T * 7.3) + 0.05 * Math.sin(T * 23), L = [
+    { x: 178, y: 100, r: 205, c: [255, 206, 140], a: 0.66 + 0.03 * Math.sin(T * 1.1) }, { x: 178, y: 184, r: 120, c: [255, 196, 122], a: 0.28, sy: 0.3 },
+    { x: 336, y: 100, r: 120, c: [255, 204, 138], a: 0.5 * k, sy: 1.15 }, { x: 336, y: 186, r: 90, c: [255, 196, 124], a: 0.24 * k, sy: 0.3 },
+    { x: 336, y: 114, r: 74, c: [255, 140, 62], a: (0.1 + 0.14 * k) * fl },
+    { x: 599, y: 58, r: 185, c: [255, 206, 142], a: 0.6 * k }, { x: 690, y: 146, r: 100, c: [255, 210, 148], a: 0.46 * k },
+    { x: 648, y: 102, r: 54, c: [255, 180, 96], a: 0.14 + 0.24 * k }, { x: 80, y: 26, r: 130, c: [255, 200, 124], a: 0.16 + 0.3 * k, sy: 0.4 },
+    { x: 34, y: 72, r: 62, c: [255, 224, 170], a: 0.42 }, { x: 58, y: 110, r: 130, c: [84, 118, 235], a: 0.4 }, { x: 74, y: 190, r: 100, c: [90, 124, 240], a: 0.42, sy: 0.28 },
+  ];
+  if (treeStar) L.push({ x: 178, y: 20, r: 110, c: [255, 216, 130], a: 0.5 + 0.04 * Math.sin(T * 3) });
+  if (tv) { const p = 0.52 + 0.08 * Math.sin(T * 2.3) + 0.05 * Math.sin(T * 5.1); L.push({ x: 540, y: 112, r: 300, c: [104, 138, 255], a: p }, { x: 600, y: 190, r: 170, c: [104, 138, 255], a: p * 0.6, sy: 0.25 }); }
+  else L.push({ x: 526, y: 108, r: 135, c: [255, 118, 48], a: (0.14 + 0.34 * k) * fl }, { x: 526, y: 188, r: 105, c: [255, 118, 48], a: (0.1 + 0.32 * k) * fl, sy: 0.24 });
+  if (sparkLit && sparkBurn < 1) for (const o of ornaments) if (o.k === 'sparkler' && !o.fallen) { const p = (1 - sparkBurn * 0.8) * (0.8 + 0.2 * Math.sin(T * 27 + o.x)); L.push({ x: o.x, y: o.y, r: 120, c: [255, 220, 150], a: 0.2 * p }); }
+  if (spark.fall) L.push({ x: spark.fall.x, y: spark.fall.y, r: 46, c: [255, 130, 60], a: 0.5 });
+  if (OWL.on) L.push({ x: OWL.x, y: OWL.y, r: 60, c: [190, 206, 255], a: 0.4 });
+  for (const ch of [sab, ondra]) L.push({ x: ch.x, y: 128, r: 78, c: tv ? [170, 180, 255] : [255, 206, 164], a: 0.13 + 0.09 * k, hero: 1 });     // a whisper of fill so their faces always read
+  return L;
+}
+function charFrame(ch) {
+  const d = ch.tx - ch.x;
+  if (Math.abs(d) > 1) return fi('w' + (d > 0 ? 'r' : 'l') + Math.floor(ch.walk * 12.5) % 8);
+  if ((spark.stage === 'watch' || scene === 'end') && Math.abs(sab.x - ondra.x) < 40) return fi(ch.expr === 'pusa' ? 'drzi_pusa' : ch.expr === 'smich' ? 'drzi_smich' : 'drzi_usmev');   // hand in hand
+  return fi(faceFrame(ch));
+}
+function drawChar(ch, feetY) {       // called with the world translated by the camera
+  const f = charFrame(ch), moving = Math.abs(ch.tx - ch.x) > 1, x = snapPx(ch.x - 32), y = feetY - 125, near = lightNow;
+  const cell = (y0) => q => { charLight((x - camX) / 2, y0 / 2); q.drawImage(LC.c, 0, 0, 64, 128); };
+  const kl = keyLight(ch.x, near), rims = [['L', kl.cl, kl.l * (kl.l > kl.r ? 0.6 : 0.22)], ['R', kl.cr, kl.r * (kl.r >= kl.l ? 0.6 : 0.22)]];
+  if (!ch.sit) {
+    for (const q of near) {            // each lamp throws its own soft shadow away from itself
+      if (q.hero || q.sy < 0.5) continue; const dx = ch.x - q.x; if (Math.abs(dx) > q.r) continue;
+      const a = 0.3 * q.a * (1 - Math.abs(dx) / q.r), len = 10 + Math.min(44, Math.abs(dx) * 0.3); if (a < 0.02) continue;
+      ctx.save(); ctx.translate(ch.x + Math.sign(dx) * len * 0.55, feetY + 1); ctx.scale(1, 0.16);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 14 + len * 0.7); g.addColorStop(0, `rgba(14,6,18,${a})`); g.addColorStop(1, 'rgba(14,6,18,0)'); ctx.fillStyle = g; ctx.fillRect(-60, -60, 120, 120); ctx.restore();
+    }
+    ctx.fillStyle = 'rgba(12,5,14,0.5)'; ctx.beginPath(); ctx.ellipse(ch.x, feetY + 0.5, 13, 2.4, 0, 0, Math.PI * 2); ctx.fill();
   }
-  if (!ch.sit) { ctx.fillStyle = 'rgba(16,8,12,0.45)'; ctx.beginPath(); ctx.ellipse(ch.x - camX, feetY + 1, 13, 2.5, 0, 0, Math.PI * 2); ctx.fill(); }
   if (ch.sit) {        // on the sofa: upper body above the seat, thighs foreshortened, shins down the front
-    const sf = fi(faceFrame(ch)), sy = 96 - (ch === ondra ? 3 : 0), bx = x + 12;
-    ctx.drawImage(IMG[ch.img], sf * 64, 0, 64, 86, x, sy, 64, 86);
-    // the front of the seat cushion over the lap, then knees over its edge and shins down to the floor
-    ctx.fillStyle = 'rgba(8,10,14,0.35)'; ctx.fillRect(bx, 175, 40, 3);
-    ctx.fillStyle = '#24697a'; ctx.beginPath(); ctx.roundRect(bx - 2, 177, 44, 16, 3); ctx.fill(); rect(bx, 177, 40, 1, '#3a8ca0');
-    ctx.drawImage(IMG[ch.img], sf * 64, 92, 64, 10, x, 180, 64, 6);
-    ctx.drawImage(IMG[ch.img], sf * 64, 104, 64, 24, x, 184, 64, 24);
-    return;
+    const im = IMG[ch.img], ty = ch === ondra ? 3 : 6, br = 0.5 + 0.5 * Math.sin(T * 1.5 + (ch === ondra ? 1.3 : 0));
+    const c = litSprite(q => { q.drawImage(im, f * 64, 0, 64, 86, 0, ty, 64, 86); q.fillStyle = '#123c48'; q.fillRect(12, 85, 40, 3); q.fillStyle = '#24697a'; q.fillRect(9, 88, 46, 15); q.fillRect(10, 87, 44, 17); q.fillStyle = '#3f93a6'; q.fillRect(11, 87, 42, 1);
+      q.drawImage(im, f * 64, 92, 64, 10, 0, 90, 64, 6); q.drawImage(im, f * 64, 104, 64, 24, 0, 94, 64, 24); }, cell(90), rims, (r, s) => r.drawImage(RIMS[ch.img][s], f * 64, 0, 64, 84, 0, ty, 64, 84));
+    ctx.drawImage(c, 0, 84, 64, 44, x, 174, 64, 44); ctx.drawImage(c, 0, 0, 64, 85, x, snapPx(90 - br * 0.7), 64, 85); return;
   }
-  ctx.drawImage(IMG[ch.img], f * 64, 0, 64, 128, x, y, 64, 128);
-  if (scene === 'room') drawCoatOn(ch, x, y);
-  // warm rim light from the nearest lamp
-  let best = null, bd = 1e9; for (const L of ROOM_LIGHTS) { const d = Math.abs(ch.x - L[0]); if (d < bd) { bd = d; best = L; } }
-  if (best && bd > 6 && bd < 160) {
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22 * best[2] * (1 - bd / 160);
-    ctx.drawImage(IMG[ch.img], f * 64, 0, 64, 128, x + (best[0] > ch.x ? 1 : -1), y, 64, 128);
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  const worn = ch === sab && IMG.kabat && ['worn', 'approach'].includes(coat.stage) && scene === 'room';
+  const c = litSprite(q => { q.drawImage(IMG[ch.img], f * 64, 0, 64, 128, 0, 0, 64, 128); if (worn) q.drawImage(IMG.kabat, 0, 0); }, cell(y), rims, (r, s) => { r.drawImage(RIMS[ch.img][s], f * 64, 0, 64, 128, 0, 0, 64, 128); });
+  ctx.save(); ctx.globalAlpha = 0.13; ctx.translate(x, feetY + 2); ctx.scale(1, -1); ctx.drawImage(c, 0, 103, 64, 22, 0, -22, 64, 22); ctx.restore();       // the varnished floor mirrors their shoes
+  if (moving) {        // weight: a small bob on every step and a lean into the walk
+    const ph = ch.walk * 12.5 / 8 * Math.PI * 2, lean = Math.sign(ch.tx - ch.x) * 0.022;
+    ctx.save(); ctx.translate(x + 32, feetY); ctx.rotate(lean); ctx.drawImage(c, -32, -125 - Math.abs(Math.sin(ph)) * 1.2, 64, 128); ctx.restore();
+  } else {             // breathing lifts the chest, not the shoes
+    const b = snapPx((0.5 + 0.5 * Math.sin(T * 1.6 + (ch === ondra ? 1.3 : 0))) * 0.8);
+    ctx.drawImage(c, 0, 72, 64, 56, x, y + 72, 64, 56); ctx.drawImage(c, 0, 0, 64, 73, x, y - b, 64, 73);
   }
+  if (scene === 'room' && !worn) drawCoatOn(ch, x, y);
 }
 function moveChar(ch, dt, spd = 70) {
   const d = ch.tx - ch.x;
@@ -194,16 +230,21 @@ const activeSpot = () => ORDER[step];
 
 function drawTreeDecor(ox) {
   if (burnMark) { ctx.fillStyle = 'rgba(20,10,6,0.7)'; ctx.beginPath(); ctx.ellipse(burnMark.x - ox, burnMark.y, 6, 1.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(60,30,14,0.5)'; ctx.beginPath(); ctx.ellipse(burnMark.x - ox + 1, burnMark.y, 9, 2.4, 0, 0, Math.PI * 2); ctx.fill(); }   // the scorch mark: a memory for ever
-  for (const o of ornaments) if (!o.fallen) drawOrnament(o.k, o.x - ox, o.y, 1);
-  if (spark.fall) { const F = spark.fall; ctx.save(); ctx.translate(F.x - ox, F.y); ctx.rotate(F.r); rect(0, -5, 1, 10, '#3a3434'); ctx.restore(); if (!F.landed || Math.sin(T * 5) > 0) { rect(F.x - ox, F.y - 1, 2, 2, '#ff8a3a'); glow(F.x - ox, F.y, 8, 'rgba(255,140,60,A)', 0.5); } }
-  if (treeStar) drawStar(178 - ox, 20, 1);
-  if (step >= 3 && Math.abs(sab.x - 178) < 110 && !sparkLit && scene === 'room') sparkLit = true;
-  if (false) {
-    const G = [[150, '#c8302c', '#f0d060'], [172, '#2e6db0', '#f4f4f4'], [196, '#e8b440', '#c8302c'], [214, '#3c8a50', '#f0d060']];
-    G.forEach(([x, c, r], i) => { const w = 14 + (i % 2) * 4, h = 10 + (i % 3) * 3; rect(x - ox, 172 - h, w, h, c); rect(x - ox + w / 2 - 1, 172 - h, 2, h, r); rect(x - ox, 172 - h + h / 2 - 1, w, 2, r); });
+  for (const o of ornaments) if (!o.fallen) {
+    const age = T - (o.t0 || -9), sw = age < 2.4 ? Math.sin(age * 9) * 0.5 * Math.exp(-age * 1.9) : Math.sin(T * 0.9 + o.x) * 0.02;
+    ctx.save(); ctx.translate(Math.round(o.x - ox), Math.round(o.y) - 5); ctx.rotate(sw); ctx.translate(-Math.round(o.x - ox), -(Math.round(o.y) - 5)); drawOrnament(o.k, o.x - ox, o.y, 1); ctx.restore();
   }
-  // twinkle the bulbs a bit (the PNG has them, we add sparkles)
-  for (let i = 0; i < 6; i++) { const a = (T * 1.3 + i * 1.7) % 1; if (a < 0.15) { const x = 178 - ox + Math.sin(i * 12.3) * 40 * (0.3 + (i % 3) / 3), y = 50 + (i * 23) % 100; rect(x, y, 1, 1, '#ffffff'); } }
+  if (spark.fall) { const F = spark.fall; ctx.save(); ctx.translate(F.x - ox, F.y); ctx.rotate(F.r); rect(0, -5, 1, 10, '#3a3434'); ctx.restore(); if (!F.landed || Math.sin(T * 5) > 0) { rect(F.x - ox, F.y - 1, 2, 2, '#ff8a3a'); glow(F.x - ox, F.y, 8, 'rgba(255,140,60,A)', 0.5); } }
+  if (step >= 3 && Math.abs(sab.x - 178) < 110 && !sparkLit && scene === 'room') sparkLit = true;
+}
+function drawTreeGlow() {
+  if (treeStar) drawStar(178, 20, 1);
+  if (!sparkLit || sparkBurn >= 1) return;
+  for (const o of ornaments) if (o.k === 'sparkler' && !o.fallen) {        // each sparkler: a white-hot tip throwing short branching rays
+    const x = o.x, y = o.y - 5 + sparkBurn * 7, p = 1 - sparkBurn * 0.7;
+    additive(() => { stamp(stampGlow('255,214,130'), x, y, 26 * p * (0.9 + 0.1 * Math.sin(T * 31 + o.y)), 0.85); stamp(stampGlow('255,250,230'), x, y, 9 * p, 1); });
+    for (let i = 0; i < 11; i++) { const a = Math.random() * Math.PI * 2, L = rand(4, 13) * p, x1 = x + Math.cos(a) * L, y1 = y + Math.sin(a) * L; ctx.strokeStyle = i % 3 ? 'rgba(255,226,150,0.85)' : 'rgba(255,255,240,0.95)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 2, y + Math.sin(a) * 2); ctx.lineTo(x1, y1); if (i % 3 === 0) { ctx.lineTo(x1 + rand(-3, 3), y1 + rand(-3, 3)); } ctx.stroke(); }
+  }
 }
 const ORN = {
   red: ['#d8343a', '#ff8a8a'], gold: ['#e8b440', '#fff0a0'], blue: ['#3a6ad8', '#a8c8ff'], silver: ['#b8bcc8', '#ffffff'],
@@ -251,7 +292,7 @@ function drawOrnament(k, x, y, s) {
     if (sparkLit && s === 1) {
       const tipY = y - 6 + Math.round(sparkBurn * 7);
       if (sparkBurn > 0) rect(x, y - 5, 1, tipY - y + 5, '#2a2626');                  // burnt part of the wire
-      if (sparkBurn < 1) { rect(x - 1, tipY, 3, 3, '#ffffff'); if (Math.random() < 0.45 * (1 - sparkBurn * 0.8)) burst(x + camX, tipY + 1, 2, ['#fff8c0', '#ffd84a', '#ffffff'], 30 * (1 - sparkBurn * 0.5), 40); }
+      if (sparkBurn < 1) { rect(x - 1, tipY, 3, 3, '#ffffff'); if (Math.random() < 0.45 * (1 - sparkBurn * 0.8)) if (scene === 'room') burst(x, tipY + 1, 2, ['#fff8c0', '#ffd84a', '#ffffff'], 30 * (1 - sparkBurn * 0.5), 40); }
       else if (Math.sin(T * 3 + x) > 0.7) rect(x, tipY + 1, 1, 1, '#ff6a2a');           // a last ember
     }
   }
@@ -285,45 +326,17 @@ function drawCloseup(dt) {
   const L = dialog.lines[dialog.i];
   if (L.who) MG.cu = L.who;
   const ch = MG.cu === 'ondra' ? ondra : sab;
-  // the room behind the speaker, close and soft: magnified and dimmed
-  const sx = clamp(ch.x - 67, 0, ROOM_W - 134);
-  ctx.drawImage(IMG.room, sx, 18, 134, 75, 0, 0, 402, 225);
-  ctx.fillStyle = sparkLit ? 'rgba(8,5,14,0.78)' : 'rgba(24,14,22,0.55)'; ctx.fillRect(0, 0, VW, VH);
-  for (let k = 0; k < 7; k++) { const x = (k * 71 + sx * 2) % VW, y = 20 + (k * 37) % 110, r = 6 + (k % 3) * 5;
-    ctx.globalAlpha = 0.12 + 0.05 * Math.sin(T * 1.4 + k); ctx.fillStyle = k % 2 ? '#ffd890' : '#fff0c0'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
-  ctx.globalAlpha = 1;
-  const f = fi(faceFrame(ch)), breathe = Math.sin(T * 1.7) > 0.2 ? 0 : 3;
-  const side = ch === ondra ? 40 : -40;
-  ctx.drawImage(IMG[ch.img], f * 64 + 4, 6, 56, 62, VW / 2 - 84 + side, 14 + breathe, 168, 186);
-  if (ch === sab && IMG.kabat && ['worn', 'approach'].includes(coat.stage)) ctx.drawImage(IMG.kabat, 4, 6, 56, 62, VW / 2 - 84 + side, 14 + breathe, 168, 186);
-  if (tvShow()) { ctx.globalCompositeOperation = 'lighter'; glow(VW / 2 - 140, 80, 200, 'rgba(90,120,230,A)', 0.16 + 0.04 * Math.sin(T * 3)); ctx.globalCompositeOperation = 'source-over'; }
-  else if (sparkLit) { ctx.globalCompositeOperation = 'lighter'; glow(VW / 2 - 140, 90, 200, 'rgba(255,190,110,A)', 0.14); ctx.globalCompositeOperation = 'source-over'; }
-  const vg = ctx.createRadialGradient(VW / 2, VH / 2, 80, VW / 2, VH / 2, 260); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+  if (MG.cuWho !== ch.id) { MG.cuWho = ch.id; MG.cuT = 0; } MG.cuT += dt;
+  const side = ch === ondra ? 40 : -40, push = ease(MG.cuT / 7), slide = (1 - ease(MG.cuT / 0.5)) * 12 * Math.sign(side);
+  ctx.save(); ctx.translate(VW / 2, VH * 0.45); ctx.scale(1 + push * 0.045, 1 + push * 0.045); ctx.translate(-VW / 2, -VH * 0.45);      // a slow push-in on whoever is speaking
+  const w = 168; backdrop(clamp(ch.x - w / 2 + Math.sin(T * 0.21) * 2, 0, ROOM_W - w), 34, w, dt);
+  const kl = keyLight(ch.x, lightNow), sd = kl.r >= kl.l ? 1 : -1, col = sd > 0 ? kl.cr : kl.cl, dark = sparkLit;
+  ctx.fillStyle = dark ? 'rgba(8,5,18,0.35)' : 'rgba(20,10,24,0.28)'; ctx.fillRect(0, 0, VW, VH);
+  const f = fi(faceFrame(ch)), breathe = 1.5 - 1.5 * Math.sin(T * 1.7);
+  bust(ch, f, ch === sab && IMG.kabat && ['worn', 'approach'].includes(coat.stage) ? q => q.drawImage(IMG.kabat, 0, 0) : null, sd, col, dark ? [142, 128, 176] : [208, 186, 204], VW / 2 - 84 + side - slide, 14 + breathe, 168, 186);
+  additive(() => stamp(stampGlow(col.join()), sd > 0 ? VW + 10 : -10, 90, 190, dark ? 0.2 : 0.14));
+  ctx.restore();
 }
-// when she comes back from the snow, the lights go down and only the sparklers light the room
-function sparkDark(ox, dt) {
-  if (!sparkLit) return;
-  sparkT = Math.min(1, sparkT + dt * 0.6);
-  if (!darkC) { darkC = document.createElement('canvas'); darkC.width = VW; darkC.height = VH; }
-  const c = darkC.getContext('2d'), sp = sparkBurn < 1 ? ornaments.filter(o => o.k === 'sparkler' && !o.fallen) : [];
-  c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, VW, VH); c.fillStyle = `rgba(5,3,12,${0.86 * sparkT})`; c.fillRect(0, 0, VW, VH);
-  c.globalCompositeOperation = 'destination-out';
-  const hole = (x, y, r, a, sy = 1) => { c.save(); c.translate(x, y); c.scale(1, sy); const g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.6})`); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(-r, -r, 2 * r, 2 * r); c.restore(); };
-  hole(178 - ox, 104, 92 + 3 * Math.sin(T * 3), 0.85, 1.15); hole(178 - ox, 20, 40, 0.9);                     // the tree glows
-  for (const o of sp) hole(o.x - ox, o.y - 5 + sparkBurn * 7, (26 + 4 * Math.sin(T * 23 + o.x)) * (1 - sparkBurn * 0.7), 0.95);
-  if (spark.fall) hole(spark.fall.x - ox, spark.fall.y, 20, 0.9);
-  if (tvShow()) hole(526 - ox, 110, 120, 0.7, 0.8);                                // the TV lights the sofa
-  if (tvShow()) hole(752 - ox, 140, 75, 0.55, 1.1);
-  ctx.drawImage(darkC, 0, 0, VW, VH);
-  ctx.globalCompositeOperation = 'lighter';
-  glow(178 - ox, 100, 80, 'rgba(255,190,110,A)', 0.12 * sparkT);
-  if (treeStar) drawStar(178 - ox, 20, 1);
-  for (const o of sp) { glow(o.x - ox, o.y - 5 + sparkBurn * 7, 22, 'rgba(255,210,120,A)', (0.25 + 0.1 * Math.sin(T * 31 + o.y)) * sparkT * (1 - sparkBurn)); rect(o.x - ox - 1, o.y - 6 + Math.round(sparkBurn * 7), 3, 3, '#ffffff'); }
-  if (tvShow()) glow(526 - ox, 100, 90, 'rgba(120,150,255,A)', 0.12 + 0.04 * Math.sin(T * 3));
-  ctx.globalCompositeOperation = 'source-over';
-}
-
 // ---------- they step back and watch the sparklers burn down; on the way to the sofa one drops to the floor ----------
 function sparkCut(dt) {
   spark.t += dt;
@@ -412,11 +425,10 @@ function drawSatekItem(k, x, y, s = 1) {
 }
 function drawSatek(dt) {
   drawTableBg();
-  { const x = 352, y = 104, fl = Math.sin(T * 11) * Math.sin(T * 4.3);   // a candle in a brass holder lights the kerchief
+  { const x = 340, y = 104;   // a candle in a brass holder lights the kerchief
     ctx.fillStyle = 'rgba(30,14,6,0.35)'; ctx.beginPath(); ctx.ellipse(x - 10, y + 22, 16, 4, 0, 0, Math.PI * 2); ctx.fill();
     rect(x - 7, y + 16, 15, 5, '#a8803a'); rect(x - 7, y + 16, 15, 1, '#e8c070'); rect(x - 3, y - 6, 7, 22, '#f5efe2'); rect(x + 2, y - 6, 2, 22, '#e2d8c6'); rect(x - 3, y - 5, 2, 5, '#fffaf0');
-    ctx.globalCompositeOperation = 'lighter'; glow(x, y - 12, 90, 'rgba(255,170,80,A)', 0.16 + 0.03 * fl); glow(x, y - 12, 14, 'rgba(255,200,120,A)', 0.6); ctx.globalCompositeOperation = 'source-over';
-    rect(x - 1 + fl, y - 14, 3, 7, '#ffb04a'); rect(x + fl * 0.6, y - 16, 2, 4, '#fff3b0'); rect(x, y - 7, 1, 2, '#3a2a20'); }
+    rect(x, y - 7, 1, 2, '#3a2a20'); }
   const cx = VW / 2, cy = 110, k = MG.tie;                       // k: 0 open .. 1 tied
   const e = k * k * (3 - 2 * k), r = 62 * (1 - e * 0.78);
   // the kerchief: a white diamond with a red Těšín-style border; corners fold to the middle when it is tied
@@ -456,11 +468,15 @@ function drawSatek(dt) {
     rect(cx - 4, by - 21, 8, 6, '#faf6ee'); rect(cx - 4, by - 21, 8, 1, '#ffffff'); rect(cx + 2, by - 17, 2, 2, '#d0c6b4'); rect(cx - 5, by - 20, 1, 4, '#a89c88'); rect(cx + 4, by - 20, 1, 4, '#a89c88');   // knot
     ctx.globalAlpha = 1;
   }
-  for (const it of MG.items) if (!it.placed && it !== MG.drag) { glow(it.x, it.y, 20, 'rgba(255,220,150,A)', 0.12 + 0.06 * Math.sin(T * 3 + it.x)); drawSatekItem(it.k, it.x, it.y, 1); text(it.k, it.x, it.y + 12, 7, '#5a3020', 'center', true); }
-  if (MG.drag) drawSatekItem(MG.drag.k, MG.drag.x, MG.drag.y, 1.15);
+  for (const it of MG.items) if (!it.placed && it !== MG.drag) drawSatekItem(it.k, it.x, it.y + Math.sin(T * 2 + it.x) * 0.6, 1);
+  if (MG.drag) drawSatekItem(MG.drag.k, MG.drag.x, MG.drag.y - 2, 1.15);
+  sceneLight([104, 84, 100], tableLights([{ x: 341, y: 100, r: 250, c: [255, 184, 112], a: 0.3 + 0.04 * Math.sin(T * 11) * Math.sin(T * 4.3), sy: 0.85 }]));
+  tableGlow(); candleFlame(340, 97, Math.sin(T * 11) * Math.sin(T * 4.3) * 1.2, 1.2, 0.42);
+  additive(() => { for (const it of MG.items) if (!it.placed && it !== MG.drag) stamp(stampGlow('255,214,140'), it.x, it.y, 24, 0.2 + 0.1 * Math.sin(T * 3 + it.x)); if (MG.drag) stamp(stampGlow('255,224,150'), VW / 2, 110, 90, 0.16 + 0.08 * Math.sin(T * 5)); });
+  for (const it of MG.items) if (!it.placed && it !== MG.drag) { ctx.globalAlpha = 0.6; rect(it.x - 22, it.y + 12, 44, 10, '#1c0f16'); ctx.globalAlpha = 1; text(it.k, it.x, it.y + 11.5, 8, '#ffeccb', 'center'); }
   if (MG.items.every(it => it.placed) && !MG.done) { MG.tie = Math.min(1, MG.tie + dt * 0.7); if (MG.tie >= 1) { MG.done = true; sfx(523, 0.4, 'triangle', 0.1); burst(cx, cy - 20, 24, ['#ffe680', '#ffffff', '#ff9ab0'], 50, 20); setTimeout(() => say(STORY.satekDone, startDinner), 700); } }
   updParticles(dt); drawNoms(dt);
-  if (!MG.done) text(MG.items.every(it => it.placed) ? 'Zavazujeme uzlík...' : 'Přetáhni věci do šátku. A klidně si mezitím zobni cukroví.', VW / 2, 208, 10, '#ffe7a0', 'center', true);
+  if (!MG.done) drawHint(MG.items.every(it => it.placed) ? 'Zavazujeme uzlík...' : 'Přetáhni věci do šátku. A klidně si mezitím zobni cukroví.', 209);
 }
 function satekDown(x, y) { if (nibble(x, y)) return; if (MG.done) return; let best = null, bd = 18; for (const it of MG.items) if (!it.placed) { const d = Math.hypot(x - it.x, y - it.y); if (d < bd) { bd = d; best = it; } } MG.drag = best; }
 function satekMove(x, y) { if (MG.drag) { MG.drag.x = x; MG.drag.y = y; } }
@@ -586,8 +602,8 @@ function drawTVScene(dt) {
   const vg = ctx.createRadialGradient(VW / 2, VH / 2, 100, VW / 2, VH / 2, 230); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)'); ctx.fillStyle = vg; ctx.fillRect(10, 8, 380, 208);
   ctx.strokeStyle = '#1a1a1e'; ctx.lineWidth = 3; ctx.strokeRect(9, 7, 382, 210);
   if (TV.t > 8.6) { const k = Math.min(1, (TV.t - 8.6) / 1.4), title = 'Kouzelný Štědrý večer';
-    ctx.globalAlpha = k; text(title, VW / 2, 166 + (1 - ease(k)) * 6, 18, '#ffe7a0', 'center', true, 'Georgia, serif');
-    ctx.globalAlpha = Math.min(1, Math.max(0, (TV.t - 9.6) / 1.2)); text('pro Sabrielu', VW / 2, 188, 11, '#e8d8b0', 'center', false, 'Georgia, serif'); ctx.globalAlpha = 1;
+    ctx.globalAlpha = k; text(title, VW / 2, 166 + (1 - ease(k)) * 6, 18, '#ffe7a0', 'center', true, 'Rukopis');
+    ctx.globalAlpha = Math.min(1, Math.max(0, (TV.t - 9.6) / 1.2)); text('pro Sabrielu', VW / 2, 188, 11, '#e8d8b0', 'center', false, 'Rukopis'); ctx.globalAlpha = 1;
     const sx = 100 + ((TV.t - 8.6) / 2.2) * 200; if (sx < 310) { ctx.globalCompositeOperation = 'lighter'; glow(sx, 160, 10, 'rgba(255,240,190,A)', 0.8); ctx.globalCompositeOperation = 'source-over'; if (Math.random() < 0.5) burst(sx, 160 + rand(-6, 6), 2, ['#fff3b0', '#ffd27a'], 20, 20); } }
   updParticles(dt);
   if (TV.t > 13) endTV();
@@ -629,104 +645,108 @@ function smokeTick(x, y, dt) {
 const glassSnow = Array.from({ length: 60 }, () => ({ x: rand(0, 420), y: rand(0, 140), v: rand(10, 22), w: rand(0, 6), s: Math.random() < 0.3 ? 2 : 1 }));
 const motes = Array.from({ length: 36 }, (_, i) => ({ L: i % 3, x: rand(-1, 1), y: rand(0, 1), v: rand(0.02, 0.06), w: rand(0, 6) }));
 const fgBokeh = Array.from({ length: 9 }, (_, i) => ({ x: i * 120 + rand(-30, 30), y: i % 2 ? rand(4, 22) : rand(196, 222), r: rand(9, 18), c: ['255,200,120', '255,150,120', '255,230,170'][i % 3] }));
-function roomLife(ox, dt) {
-  // snow falling past the terrace door glass (left of the curtain) and between the zebra-blind slats
-  ctx.save(); ctx.beginPath(); ctx.rect(19 - ox, 35, 53, 128); ctx.rect(75 - ox, 35, 21, 128);
-  for (const [x0, x1] of [[265, 327], [339, 407]]) for (let y = 60; y < 108; y += 6) ctx.rect(x0 - ox, y, x1 - x0, 3);
+function roomProps() {          // things on the table: painted before the light, so the lamp and the candles light them too
+  { const px = 292; ctx.fillStyle = '#c8bcae'; ctx.beginPath(); ctx.ellipse(px, 127.6, 12, 2.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#fbf6ee'; ctx.beginPath(); ctx.ellipse(px, 126.8, 12, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    for (const [dx, dy, k] of [[-7, -2, 0], [-2, -3, 1], [3, -2, 2], [7, -3, 0], [0, -6, 2], [-4, -7, 1], [4, -7, 0]]) {      // Ondra's gingerbread collection
+      const x = px + dx, y = 126 + dy, c = '#a8622e', e = '#6e3a18';
+      if (k === 0) { rect(x - 2, y - 1, 5, 3, e); rect(x - 1, y - 2, 3, 5, e); rect(x - 1, y - 1, 3, 3, c); rect(x, y - 2, 1, 5, c); rect(x - 2, y, 5, 1, c); rect(x, y, 1, 1, '#ffffff'); }        // star
+      else if (k === 1) { rect(x - 2, y - 1, 2, 2, c); rect(x + 1, y - 1, 2, 2, c); rect(x - 1, y, 3, 2, c); rect(x, y + 2, 1, 1, e); rect(x - 2, y - 1, 1, 1, '#ffffff'); rect(x + 2, y - 1, 1, 1, '#ffffff'); }   // heart
+      else { rect(x - 1, y - 2, 3, 5, c); rect(x - 2, y, 5, 2, c); rect(x - 1, y + 3, 1, 1, e); rect(x + 1, y + 3, 1, 1, e); rect(x, y - 1, 1, 1, '#ffffff'); rect(x - 1, y + 1, 3, 1, '#f4d0d8'); } }    // little man
+  }
+  { const fx = 386; ctx.fillStyle = '#e8dccb'; ctx.beginPath(); ctx.ellipse(fx, 127.5, 6, 1.7, 0, 0, Math.PI * 2); ctx.fill(); rect(fx - 1, 123, 3, 4, '#3a2a28'); rect(fx, 121, 1, 2, '#3a2a28'); rect(fx + 1, 124, 1, 3, '#5a4440'); }   // františek
+}
+function roomGlow(dt) {          // everything that shines by itself, painted over the lit room
+  const k = lampK, warm = stampGlow('255,200,120'), candle = stampGlow('255,160,74'), white = stampGlow('255,244,214');
+  ctx.drawImage(IMG.venku, 0, 0);                              // the blue garden behind the glass
+  ctx.save(); ctx.beginPath(); ctx.rect(19, 35, 53, 128); ctx.rect(76, 35, 19, 128);
+  for (const [x0, x1] of [[265, 327], [339, 407]]) for (let y = 54; y < 100; y += 6) ctx.rect(x0, y, x1 - x0, 3);
   ctx.clip();
   for (const f of glassSnow) {
     f.y += f.v * dt; f.x += Math.sin(T + f.w) * 4 * dt; if (f.y > 135) { f.y = -4; f.x = rand(0, 420); }
-    const wx = f.x < 100 ? 19 + f.x : 262 + (f.x - 100) * 0.4625;
-    ctx.globalAlpha = 0.75; rect(wx - ox, 35 + f.y, f.s, f.s, '#cdd6ea');
+    const wx = f.x < 150 ? 19 + f.x * 0.53 : 262 + (f.x - 150) * 0.54;
+    ctx.globalAlpha = 0.8; ctx.fillStyle = '#dfe8ff'; ctx.fillRect(wx, 35 + f.y, f.s * 0.8, f.s * 0.8);
   }
   ctx.restore(); ctx.globalAlpha = 1;
-  // Ondra's gingerbread collection on a plate, and a smoking František on a little dish
-  { const px = 292 - ox; ctx.fillStyle = '#f2ece2'; ctx.beginPath(); ctx.ellipse(px, 127, 11, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-    for (const [dx, dy, k] of [[-7, -2, 0], [-2, -3, 1], [3, -2, 2], [7, -3, 0], [0, -5, 2], [-4, -6, 1]]) {
-      const x = px + dx, y = 126 + dy, c = '#9a5a2c';
-      if (k === 0) { rect(x - 1, y - 1, 3, 3, c); rect(x, y - 2, 1, 5, c); rect(x - 2, y, 5, 1, c); rect(x, y, 1, 1, '#ffffff'); }        // star
-      else if (k === 1) { rect(x - 2, y - 1, 2, 2, c); rect(x + 1, y - 1, 2, 2, c); rect(x - 1, y, 3, 2, c); rect(x, y + 2, 1, 1, c); rect(x - 2, y - 1, 1, 1, '#ffffff'); rect(x + 2, y - 1, 1, 1, '#ffffff'); }   // heart
-      else { rect(x - 1, y - 2, 3, 5, c); rect(x - 2, y, 5, 2, c); rect(x, y - 1, 1, 1, '#ffffff'); rect(x - 1, y + 1, 3, 1, '#f4d0d8'); } }    // little man
-  }
-  { const fx = 386 - ox; ctx.fillStyle = '#d8d0c4'; ctx.beginPath(); ctx.ellipse(fx, 127.5, 5, 1.5, 0, 0, Math.PI * 2); ctx.fill();
-    rect(fx - 1, 123, 3, 4, '#3a2a28'); rect(fx, 122, 1, 1, '#3a2a28'); rect(fx, 121, 1, 1, Math.sin(T * 5) > 0 ? '#ff8a3a' : '#d85a2a');
-    ctx.globalCompositeOperation = 'lighter'; glow(fx, 121, 5, 'rgba(255,120,40,A)', 0.5 + 0.3 * Math.sin(T * 4)); ctx.globalCompositeOperation = 'source-over';
-    smokeTick(386, 120, dt);
-    for (const p of smokeP) { const a = 0.2 * (1 - p.life / p.max) * Math.min(1, p.life * 2.5); if (a <= 0.005) continue;
-      const g = ctx.createRadialGradient(p.x - ox, p.y, 0, p.x - ox, p.y, p.r); g.addColorStop(0, `rgba(226,222,234,${a})`); g.addColorStop(1, 'rgba(226,222,234,0)'); ctx.fillStyle = g; ctx.fillRect(p.x - ox - p.r, p.y - p.r, p.r * 2, p.r * 2); }
-    for (const sd of [0, 2.1]) for (let i = 1; i < 34; i++) {     // two thin wisps twisting around each other just above the cone
-      const y0 = 120 - (i - 1) * 1.4, y1 = 120 - i * 1.4, w = (j) => fx + Math.sin(j * 0.32 - T * 2.4 + sd) * (j * 0.13) + Math.sin(j * 0.11 + T * 0.7) * j * 0.08;
-      ctx.strokeStyle = `rgba(232,228,240,${0.55 * (1 - i / 34)})`; ctx.lineWidth = 0.8 + i * 0.03; ctx.beginPath(); ctx.moveTo(w(i - 1), y0); ctx.lineTo(w(i), y1); ctx.stroke();
-    }
-  }
-  // the TV plays a crackling fireplace
-  { const x0 = 486 - ox, y0 = 76, w = 81, h = 45;
-    if (x0 < VW && x0 + w > 0 && tvShow()) { renderTV(sofa.stage === 'tv' ? TV.t : 12); ctx.imageSmoothingEnabled = true; ctx.drawImage(tvC, x0, y0, w, h); ctx.imageSmoothingEnabled = false; }
-    else if (x0 < VW && x0 + w > 0) {
-      const bg = ctx.createLinearGradient(0, y0, 0, y0 + h); bg.addColorStop(0, '#1a0c08'); bg.addColorStop(1, '#3a1a0c'); ctx.fillStyle = bg; ctx.fillRect(x0, y0, w, h);
-      rect(x0, y0 + h - 6, w, 6, '#2a1810'); rect(x0 + 14, y0 + h - 9, 52, 4, '#5a3420'); rect(x0 + 20, y0 + h - 12, 40, 3, '#4a2a18');   // logs
-      for (let i = 0; i < 26; i++) {
-        const fx = x0 + 16 + (i * 37 % 49), ph = T * (3 + i % 4) + i * 1.7, fh = 10 + 9 * (0.5 + 0.5 * Math.sin(ph)) * (1 - Math.abs(fx - x0 - 40) / 40);
-        ctx.fillStyle = i % 3 === 0 ? '#ffd870' : i % 3 === 1 ? '#ff8a2a' : '#e0481a'; ctx.globalAlpha = 0.85;
-        ctx.beginPath(); ctx.moveTo(fx - 3, y0 + h - 9); ctx.quadraticCurveTo(fx + Math.sin(ph * 1.3) * 3, y0 + h - 9 - fh * 0.6, fx + Math.sin(ph) * 2, y0 + h - 9 - fh); ctx.quadraticCurveTo(fx + 2, y0 + h - 12, fx + 3, y0 + h - 9); ctx.fill();
+  if (k > 0.01) { ctx.globalAlpha = k; ctx.drawImage(IMG.lampy, 0, 0); ctx.globalAlpha = 1; }
+  // the TV plays a crackling fireplace, later the film
+  { const x0 = 486, y0 = 76, w = 81, h = 45;
+    if (tvShow()) { renderTV(sofa.stage === 'tv' ? TV.t : 12); ctx.imageSmoothingEnabled = true; ctx.drawImage(tvC, x0, y0, w, h); ctx.imageSmoothingEnabled = false; }
+    else if (x0 - camX < VW && x0 + w - camX > 0) {
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip(); ctx.globalAlpha = 0.25 + 0.75 * k;
+      const bg = ctx.createLinearGradient(0, y0, 0, y0 + h); bg.addColorStop(0, '#150806'); bg.addColorStop(1, '#4a1a0a'); ctx.fillStyle = bg; ctx.fillRect(x0, y0, w, h);
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 7; x++) rect(x0 + x * 13 - (y % 2) * 6, y0 + y * 8, 12, 7, 'rgba(120,50,30,0.16)');        // bricks behind the fire
+      for (let i = 0; i < 34; i++) {
+        const fx = x0 + 14 + (i * 37 % 53), ph = T * (2.6 + i % 4 * 0.8) + i * 1.7, fh = (9 + 15 * (0.5 + 0.5 * Math.sin(ph))) * (1.1 - Math.abs(fx - x0 - 40) / 44);
+        ctx.fillStyle = ['#d8401a', '#ff7a22', '#ffb040', '#ffe08a'][i % 4]; ctx.globalAlpha = (0.25 + 0.75 * k) * [0.6, 0.6, 0.7, 0.75][i % 4]; const q = [1.15, 0.95, 0.7, 0.42][i % 4];
+        ctx.beginPath(); ctx.moveTo(fx - 4 * q, y0 + h - 7); ctx.quadraticCurveTo(fx - 4 * q + Math.sin(ph * 1.3) * 3, y0 + h - 7 - fh * q * 0.6, fx + Math.sin(ph) * 3, y0 + h - 7 - fh * q); ctx.quadraticCurveTo(fx + 4 * q, y0 + h - 7 - fh * q * 0.4, fx + 4 * q, y0 + h - 7); ctx.fill();
       }
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'lighter'; glow(x0 + w / 2, y0 + h - 8, 30, 'rgba(255,120,40,A)', 0.35 + 0.08 * Math.sin(T * 9)); glow(x0 + w / 2, 140, 70, 'rgba(255,130,60,A)', 0.08 + 0.02 * Math.sin(T * 7)); ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(x0, y0, w, 2);
+      ctx.globalAlpha = 0.25 + 0.75 * k; rect(x0 + 12, y0 + h - 9, 56, 5, '#3a1c10'); rect(x0 + 12, y0 + h - 9, 56, 1, '#c85a24'); rect(x0 + 20, y0 + h - 12, 40, 4, '#4a2412'); rect(x0 + 20, y0 + h - 12, 40, 1, '#ff8a3a'); rect(x0, y0 + h - 4, w, 4, '#1c0e0a');
+      for (let i = 0; i < 9; i++) { const q = (T * 0.45 + i / 9) % 1; rect(x0 + 18 + (i * 23) % 46 + Math.sin(q * 9 + i) * 4, y0 + h - 10 - q * 34, 1, 1, q < 0.5 ? '#ffd070' : '#d85a24'); }   // sparks
+      ctx.restore();
     } }
-  ctx.globalCompositeOperation = 'lighter';
-  // fairy lights along the curtain rod twinkle one by one
-  for (let x = 2, i = 0; x < 160; x += 7, i++) {
-    const y = 21 + Math.floor(3 * Math.abs(Math.sin(x / 9))) + 1, a = 0.5 + 0.5 * Math.sin(T * 2.2 + i * 1.9);
-    glow(x - ox, y, 5, 'rgba(255,220,150,A)', 0.35 * a); if (a > 0.85) rect(x - ox, y, 1, 1, '#fff6d8');
-  }
-  // advent candles: each flame flickers on its own
-  for (let k = 0; k < 4; k++) {
-    const cx = 336 - 9 + k * 6 - ox, fl = 0.75 + 0.25 * Math.sin(T * 13 + k * 2.1) * Math.sin(T * 7.3 + k);
-    glow(cx, 115, 16 * fl, 'rgba(255,170,80,A)', 0.35 * fl); rect(cx, 114 - (fl > 0.9 ? 1 : 0), 1, 1, '#fff3b0');
-  }
-  // the tree breathes light, lamps glow softly
-  glow(178 - ox, 100, 70, 'rgba(255,190,110,A)', 0.07 + 0.03 * Math.sin(T * 1.1));
-  for (const [x, y, r, a] of (sparkLit ? [] : [[336, 96, 40, 0.16], [599, 66, 46, 0.18], [690, 133, 30, 0.16]])) glow(x - ox, y, r, 'rgba(255,214,150,A)', a + 0.02 * Math.sin(T * 2 + x));
-  // christmas village windows flicker like tiny candles
-  for (const [x, c] of [[632, 0], [641, 1], [652, 2], [662, 3]]) { const a = 0.3 + 0.25 * Math.sin(T * 9 + c * 3) * Math.sin(T * 3.1 + c); glow(x - ox, 108, 6, 'rgba(255,200,110,A)', Math.max(0, a)); }
-  ctx.globalCompositeOperation = 'source-over';
-  // dust motes drifting in the light cones of the pendant, floor lamp and reading lamp
-  for (const m of motes) {
-    const [lx, ly, h, w] = [[336, 96, 50, 30], [599, 66, 100, 45], [690, 134, 50, 26]][m.L];
+  additive(() => {
+    ROOM.fairy.forEach(([x, y], i) => { const a = 0.45 + 0.55 * Math.sin(T * 1.9 + i * 1.9) ** 2; stamp(warm, x, y + 2, 6, 0.7 * a); });
+    ROOM.bulbs.forEach(([x, y], i) => { const a = 0.55 + 0.45 * Math.sin(T * (0.9 + (i % 5) * 0.23) + i * 2.4); stamp(warm, x, y, 7, 0.55 * a); stamp(white, x, y, 2.4, a); });
+    ROOM.flames.forEach(([x, y], i) => { const fl = 0.8 + 0.2 * Math.sin(T * 13 + i * 2.1) * Math.sin(T * 7.3 + i); stamp(candle, x, y, 12 * fl, 0.3 * (0.6 + 0.4 * k)); });
+    ROOM.village.forEach(([x, y], i) => stamp(candle, x, y, 9, k * (0.3 + 0.16 * Math.sin(T * 9 + i * 3) * Math.sin(T * 3.1 + i))));
+    stamp(white, ROOM.star[0], ROOM.star[1], 28, 0.4 + 0.05 * Math.sin(T * 1.7));
+    stamp(warm, 178, 100, 100, 0.12 + 0.03 * Math.sin(T * 1.1));
+    // shafts of light: the pendant over the table, the floor lamp up to the ceiling and down
+    for (const [x, y0, y1, w0, w1, a] of [[336, 92, 128, 17, 44, 0.09], [599, 62, 170, 15, 62, 0.07], [599, 40, 0, 10, 34, 0.13], [690, 131, 170, 4, 24, 0.12]]) for (const q of [1, 0.72, 0.44]) {
+      const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, `rgba(255,206,138,${a * k * 0.55})`); g.addColorStop(1, 'rgba(255,206,138,0)'); ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x - w0 * q, y0); ctx.lineTo(x + w0 * q, y0); ctx.lineTo(x + w1 * q, y1); ctx.lineTo(x - w1 * q, y1); ctx.fill(); }
+    // reflections in the varnished floor
+    ctx.save(); ctx.scale(1, 0.16); stamp(warm, 178, 188 / 0.16, 74, 0.2); stamp(warm, 336, 190 / 0.16, 60, 0.12 * k); stamp(stampGlow(tvShow() ? '110,145,255' : '255,130,60'), 526, 182 / 0.16, 66, tvShow() ? 0.26 : 0.18 * k); stamp(stampGlow('110,140,240'), 62, 184 / 0.16, 60, 0.2); ctx.restore();
+  });
+  ROOM.flames.forEach(([x, y], i) => { const fl = Math.sin(T * 12 + i * 2.1) * 0.5; ctx.fillStyle = '#ffa63e'; ctx.fillRect(x - 0.5 + fl * 0.4, y - 1.5, 2, 3.5); ctx.fillStyle = '#fff6cc'; ctx.fillRect(x + fl * 0.3, y - 0.5 + fl * 0.3, 1, 2); });
+  // the smoking František: an ember, two twisting wisps, then soft puffs that catch the light of the lamp
+  { const fx = 386; rect(fx, 121, 1, 1, Math.sin(T * 5) > 0 ? '#ff8a3a' : '#d85a2a'); additive(() => stamp(candle, fx, 121, 6, 0.6 + 0.3 * Math.sin(T * 4)));
+    smokeTick(386, 120, dt); const sm = stampGlow('226,220,236'); ctx.imageSmoothingEnabled = true;
+    for (const p of smokeP) stamp(sm, p.x, p.y, p.r * 1.5, 0.34 * (0.35 + 0.65 * k) * (1 - p.life / p.max) * Math.min(1, p.life * 2.5));
+    ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+    for (const sd of [0, 2.1]) for (let i = 1; i < 34; i++) {
+      const w = j => fx + 0.5 + Math.sin(j * 0.32 - T * 2.4 + sd) * (j * 0.13) + Math.sin(j * 0.11 + T * 0.7) * j * 0.08;
+      ctx.strokeStyle = `rgba(232,228,240,${0.5 * (0.35 + 0.65 * k) * (1 - i / 34)})`; ctx.lineWidth = 0.8 + i * 0.03; ctx.beginPath(); ctx.moveTo(w(i - 1), 120 - (i - 1) * 1.4); ctx.lineTo(w(i), 120 - i * 1.4); ctx.stroke();
+    } }
+  for (const m of motes) {          // dust drifting in the lamplight
+    const [lx, ly, h, w] = [[336, 96, 50, 30], [599, 66, 100, 45], [690, 134, 40, 22]][m.L];
     m.y += m.v * dt; if (m.y > 1) { m.y = 0; m.x = rand(-1, 1); }
-    const x = lx + (m.x * w * (0.3 + m.y)) + Math.sin(T * 0.7 + m.w) * 3, y = ly + m.y * h;
-    ctx.globalAlpha = 0.5 * Math.sin(m.y * Math.PI); rect(x - ox, y, 1, 1, '#fff0c8');
+    ctx.globalAlpha = 0.6 * k * Math.sin(m.y * Math.PI); ctx.fillStyle = '#fff0c8'; ctx.fillRect(lx + m.x * w * (0.3 + m.y) + Math.sin(T * 0.7 + m.w) * 3, ly + m.y * h, 0.8, 0.8);
   }
   ctx.globalAlpha = 1;
 }
-function roomForeground(ox) {
+// the lit room without people; also rendered small and out of focus behind the close-ups. Draws in world coordinates, shifted by camX.
+function drawRoomBase(dt) {
+  lampK += ((sparkLit ? 0 : 1) - lampK) * Math.min(1, dt * 1.6);
+  lightNow = roomLights();
+  ctx.save(); ctx.translate(-camX, 0);
+  ctx.drawImage(IMG.room, 0, 0);
+  roomProps(); drawTreeDecor(0);
+  if (coatHung) ctx.drawImage(IMG.kabat, 16, 41, 32, 57, HOOK_X - 12, HOOK_Y - 2, 24, 43);
+  rect(HOOK_X - 2, HOOK_Y - 3, 4, 2, '#8a6a4a'); rect(HOOK_X - 2, HOOK_Y - 3, 4, 1, '#d8b080');
+  ctx.restore();
+  const k = lampK, tv = tvShow() ? 1 : 0;
+  buildLight([28 + 50 * k + 6 * tv, 27 + 48 * k + 10 * tv, 54 + 44 * k + 26 * tv], lightNow, camX); multiplyLight();
+  ctx.save(); ctx.translate(-camX, 0); roomGlow(dt); drawTreeGlow(); ctx.restore();
+}
+function roomForeground() {
   // out-of-focus lights in front of the camera, moving faster than the room: depth
-  for (const b of fgBokeh) {
-    const x = ((b.x - ox * 1.5) % 1080 + 1080) % 1080 - 140;
-    glow(x, b.y, b.r, `rgba(${b.c},A)`, 0.22 + 0.06 * Math.sin(T + b.x));
-  }
-  const vg = ctx.createRadialGradient(VW / 2, VH * 0.55, 140, VW / 2, VH * 0.55, 280); vg.addColorStop(0, 'rgba(10,4,8,0)'); vg.addColorStop(1, 'rgba(10,4,8,0.5)');
-  ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+  additive(() => { for (const b of fgBokeh) { const x = ((b.x - camX * 1.5) % 1080 + 1080) % 1080 - 140; stamp(stampDisc(b.c), x, b.y + Math.sin(T * 0.4 + b.x) * 2, b.r * 1.15, 0.12 + 0.04 * Math.sin(T + b.x)); } });
 }
 function drawRoom(dt) {
-  camX = clamp(sab.x - VW / 2, 0, ROOM_W - VW);
-  ctx.drawImage(IMG.room, Math.round(camX), 0, VW, VH, 0, 0, VW, VH);
-  roomLife(Math.round(camX), dt);
-  drawTreeDecor(camX);
-  if (coatHung) ctx.drawImage(IMG.kabat, 16, 41, 32, 57, HOOK_X - 12 - camX, HOOK_Y - 2, 24, 43);
-  rect(HOOK_X - 2 - camX, HOOK_Y - 3, 4, 2, '#2a2420');
-  // order by depth: Ondra a step behind
-  drawChar(ondra, FLOOR_Y - 3);
-  drawChar(sab, FLOOR_Y);
-  sparkDark(Math.round(camX), dt);
-  owlTick(dt); drawOwlRoom(camX);
-  roomForeground(camX);
+  const goal = clamp(sab.x - VW / 2, 0, ROOM_W - VW);
+  camX = Math.abs(goal - camX) > 260 ? goal : camX + (goal - camX) * (1 - Math.exp(-dt * 4.5)); camX = snapPx(camX);
+  drawRoomBase(dt);
+  ctx.save(); ctx.translate(-camX, 0);
+  drawChar(ondra, FLOOR_Y - 3); drawChar(sab, FLOOR_Y);          // Ondra a step behind
+  owlTick(dt); drawOwlRoom(0); updParticles(dt);
+  ctx.restore();
+  roomForeground();
   const sp = SPOTS[activeSpot()];
-  if (sp && !dialog && scene === 'room' && !sofa.stage && !spark.stage && !coatBusy()) {
-    const bx = sp.x - camX, by = 8 + Math.sin(T * 4) * 3;
-    text('▼', bx, by + 10, 12, '#ffe7a0', 'center', true);
-    text(sp.label, bx, by, 8, '#ffe7a0', 'center', true);
+  if (sp && !dialog && scene === 'room' && !sofa.stage && !spark.stage && !coatBusy()) {      // where to go next: a floating golden marker
+    const off = sp.x - camX, bx = clamp(off, 46, VW - 46), by = 12 + Math.sin(T * 3) * 2; ctx.font = '12px Hra, sans-serif'; const w = ctx.measureText(sp.label).width + 14;
+    ctx.globalAlpha = 0.75; rect(bx - w / 2, by - 3, w, 15, '#1a1024'); ctx.globalAlpha = 1; rect(bx - w / 2 + 1, by - 4, w - 2, 1, '#d9b36a'); rect(bx - w / 2 + 1, by + 12, w - 2, 1, '#7a5a34');
+    text(sp.label, bx, by - 0.5, 10, '#ffe9b8', 'center');
+    if (Math.abs(off - bx) < 1) for (let i = 0; i < 4; i++) rect(bx - 3 + i, by + 14 + i, 7 - i * 2, 1, '#ffd87a'); else { const d = Math.sign(off - bx); for (let i = 0; i < 4; i++) rect(bx + d * (w / 2 + 5 + i), by + 1 + i, 1, 7 - i * 2, '#ffd87a'); }
   }
 }
 
@@ -931,32 +951,24 @@ function carve(cx, cy, r, dirx, diry) {
   }
 }
 function drawBg(dt) {
-  const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#1a1220'); g.addColorStop(0.7, '#3a2420'); g.addColorStop(1, '#22150f');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  // window with snowfall at the back, out of focus
-  ctx.globalAlpha = 0.5; rect(24, 20, 90, 110, '#101a30'); ctx.globalAlpha = 1;
-  ctx.save(); ctx.beginPath(); ctx.rect(24, 20, 90, 110); ctx.clip(); drawSnow(dt, '#c8d4ff'); ctx.restore();
-  rect(22, 18, 94, 3, '#4a3428'); rect(22, 129, 94, 3, '#4a3428'); rect(68, 20, 2, 110, '#4a3428');
-  for (const [x, y, r, c] of [[300, 40, 18, '#ffc070'], [340, 70, 9, '#ffe7b0'], [270, 20, 7, '#fff0c0'], [370, 30, 12, '#ffd890'], [150, 30, 6, '#ffd890']]) {
-    ctx.globalAlpha = 0.16 + 0.06 * Math.sin(T * 1.5 + x); ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + Math.sin(T * 0.3 + y) * 9, y + Math.cos(T * 0.25 + x) * 5, r * (1 + 0.1 * Math.sin(T + x)), 0, Math.PI * 2); ctx.fill(); }
-  ctx.globalAlpha = 1;
+  // the gift lies on a table in the very room she is about to enter; for now it is only a blur of lights
+  RECT_SNAP = true; ctx.save(); ctx.translate(VW / 2, VH / 2); ctx.scale(1.06, 1.06); ctx.translate(-VW / 2, -VH / 2);
+  try { backdrop(70 + Math.sin(T * 0.12) * 5, 4, 236, dt, 1.2); } finally { RECT_SNAP = false; } ctx.restore();
+  { const g = ctx.createRadialGradient(200, 150, 40, 200, 130, 260); g.addColorStop(0, 'rgba(26,12,28,0.42)'); g.addColorStop(1, 'rgba(12,6,20,0.8)'); ctx.fillStyle = g; ctx.fillRect(-10, -10, VW + 20, VH + 20); }
   // a garland of lights sagging across the top, swaying, bulbs twinkling in a running wave
-  { const sway = Math.sin(T * 0.9) * 3, cols = ['#ff6a6a', '#ffd25a', '#7ad0ff', '#b08cff', '#8ae89a'];
-    ctx.strokeStyle = '#1c2a1c'; ctx.lineWidth = 1.2; ctx.beginPath();
-    for (let x = -10; x <= VW + 10; x += 4) { const y = 8 + Math.sin(((x + 10) / (VW + 20)) * Math.PI) * 18 + Math.sin(x / 40 + T) * 0.6; x === -10 ? ctx.moveTo(x + sway * Math.sin(x / VW * Math.PI), y) : ctx.lineTo(x + sway * Math.sin(x / VW * Math.PI), y); } ctx.stroke();
-    for (let i = 0; i < 18; i++) { const x = 4 + i * 22.5, y = 8 + Math.sin(((x + 10) / (VW + 20)) * Math.PI) * 18 + 3, bx2 = x + sway * Math.sin(x / VW * Math.PI), on = 0.55 + 0.45 * Math.sin(T * 3 - i * 0.7), c = cols[i % 5];
-      ctx.globalCompositeOperation = 'lighter'; glow(bx2, y + 2, 9, hexA(c), 0.35 * on); ctx.globalCompositeOperation = 'source-over';
-      rect(bx2 - 1, y - 1, 2, 1, '#2a3a2a'); ctx.globalAlpha = 0.5 + 0.5 * on; ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(bx2, y + 2, 1.6, 2.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; } }
-  rect(0, 196, VW, 28, '#5a3a26'); rect(0, 196, VW, 2, '#7a5236');                       // table top
-  for (let x = 0; x < VW; x += 50) rect(x, 198, 1, 26, '#4a2e1e');
-  // a candle on the table, its flame licking and its light breathing
-  { const fx = 352, fy = 166, fl = Math.sin(T * 13) * 0.6 + Math.sin(T * 7.3) * 0.8;
-    ctx.globalCompositeOperation = 'lighter'; glow(fx, fy, 46, 'rgba(255,170,80,A)', 0.22 + fl * 0.02); glow(fx, fy, 14, 'rgba(255,220,150,A)', 0.5); ctx.globalCompositeOperation = 'source-over';
-    rect(fx - 6, 172, 12, 24, '#efe4d0'); rect(fx + 3, 172, 3, 24, '#d8cab0'); rect(fx - 6, 172, 12, 2, '#fff8ea'); rect(fx - 9, 194, 18, 3, '#c8a050'); rect(fx, 168, 1, 4, '#3a2a20');
-    ctx.fillStyle = '#ffb040'; ctx.beginPath(); ctx.moveTo(fx - 2.2, 168); ctx.quadraticCurveTo(fx - 2.4 + fl * 0.4, 162, fx + 0.5 + fl, 157 + Math.abs(fl)); ctx.quadraticCurveTo(fx + 2.6, 162, fx + 2.4, 168); ctx.fill();
-    ctx.fillStyle = '#fff4c8'; ctx.beginPath(); ctx.ellipse(fx + 0.2 + fl * 0.3, 165, 1, 2.2, 0, 0, Math.PI * 2); ctx.fill(); }
-  const lg = ctx.createRadialGradient(200, 150, 10, 200, 150, 150); lg.addColorStop(0, 'rgba(255,220,160,0.22)'); lg.addColorStop(1, 'rgba(255,220,160,0)');
-  ctx.fillStyle = lg; ctx.fillRect(0, 0, VW, VH);                                        // warm pool of light on the gift
+  { const sway = Math.sin(T * 0.9) * 3, cols = ['255,106,106', '255,210,90', '122,208,255', '176,140,255', '138,232,154'], sag = x => 8 + Math.sin(((x + 10) / (VW + 20)) * Math.PI) * 18;
+    ctx.strokeStyle = '#16241a'; ctx.lineWidth = 1.4; ctx.beginPath(); for (let x = -10; x <= VW + 10; x += 4) ctx.lineTo(x + sway * Math.sin(x / VW * Math.PI), sag(x) + Math.sin(x / 40 + T) * 0.6); ctx.stroke();
+    for (let i = 0; i < 18; i++) { const x = 4 + i * 22.5, y = sag(x) + 3, bx = x + sway * Math.sin(x / VW * Math.PI), on = 0.55 + 0.45 * Math.sin(T * 3 - i * 0.7), c = cols[i % 5];
+      additive(() => { stamp(stampGlow(c), bx, y + 2, 17, 0.55 * on); stamp(stampDisc(c), bx, y + 2, 7, 0.16 * on); });
+      rect(bx - 1, y - 1, 2, 1, '#2a3a2a'); ctx.globalAlpha = 0.5 + 0.5 * on; ctx.fillStyle = `rgb(${c})`; ctx.beginPath(); ctx.ellipse(bx, y + 2, 1.6, 2.4, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = on; rect(bx - 0.6, y + 1, 0.8, 1.2, '#ffffff'); ctx.globalAlpha = 1; } }
+  // the table top: boards, grain, a soft edge, and the candle lying on it as a warm pool
+  { const g = ctx.createLinearGradient(0, 192, 0, VH + 10); g.addColorStop(0, '#6e4428'); g.addColorStop(0.12, '#54331f'); g.addColorStop(1, '#24140e'); ctx.fillStyle = g; ctx.fillRect(-20, 192, VW + 40, 50); rect(-20, 192, VW + 40, 1, '#a8703f');
+    for (let i = 0; i < 4; i++) rect(-20, 198 + i * i * 2.4 + i * 3, VW + 40, 0.7, 'rgba(20,8,6,0.5)'); for (let i = 0; i < 46; i++) rect((i * 83) % VW, 195 + (i * 11) % 34, 12 + i % 13, 0.6, i % 2 ? 'rgba(20,8,6,0.28)' : 'rgba(255,190,120,0.07)'); }
+  { const fx = 352, fl = Math.sin(T * 13) * 0.6 + Math.sin(T * 7.3) * 0.8;
+    additive(() => { ctx.save(); ctx.scale(1, 0.16); stamp(stampGlow('255,166,86'), fx - 20, 202 / 0.16, 150, 0.42 + fl * 0.02); ctx.restore(); });
+    ctx.fillStyle = 'rgba(14,6,6,0.5)'; ctx.beginPath(); ctx.ellipse(fx, 198, 14, 3, 0, 0, Math.PI * 2); ctx.fill(); rect(fx - 9, 194, 18, 3, '#a07c38'); rect(fx - 9, 194, 18, 1, '#f0cc80');
+    const w = ctx.createLinearGradient(0, 172, 0, 196); w.addColorStop(0, '#ffe6b8'); w.addColorStop(0.5, '#e6c39c'); w.addColorStop(1, '#a88268'); ctx.fillStyle = w; ctx.fillRect(fx - 6, 172, 12, 22); rect(fx + 3, 173, 3, 21, 'rgba(90,50,50,0.28)'); rect(fx - 6, 172, 12, 1.4, '#fff6dc'); rect(fx, 168, 1, 4, '#3a2a20'); rect(fx - 5, 173, 1.4, 7, '#fff0cc');
+    candleFlame(fx, 169, fl, 1.35, 0.8); }
 }
 function drawGift(dt) {
   if (!paperC) makePaper();
@@ -998,6 +1010,12 @@ function drawGift(dt) {
     if (intro.stage < 2) for (let x = bx; x < bx + bw; x += 12) rect(x, ly + 8, 2, 2, '#f0c850');
     if (intro.stage === 0) rect(cx - 5, ly, 10, 18, '#f0d060');
   }
+  {   // the box takes the light of the candle on its right and sinks into the dusk on its left
+    const top = intro.lid ? by : by - 16 - intro.lidHop, g = ctx.createLinearGradient(bx - 6, 0, bx + bw + 6, 0); g.addColorStop(0, '#86709a'); g.addColorStop(0.5, '#dcbcb8'); g.addColorStop(0.9, '#fff0d8'); g.addColorStop(1, '#e8b48c');
+    ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = g; ctx.fillRect(bx, by, bw, bh); if (!intro.lid) ctx.fillRect(bx - 6, top, bw + 12, by - top + 2);
+    const v = ctx.createLinearGradient(0, by, 0, bottom); v.addColorStop(0, '#9a8490'); v.addColorStop(0.09, '#ffffff'); v.addColorStop(0.75, '#ffffff'); v.addColorStop(1, '#a88a92'); ctx.fillStyle = v; ctx.fillRect(bx, by, bw, bh); ctx.globalCompositeOperation = 'source-over';
+    additive(() => { ctx.globalAlpha = 0.5 + 0.1 * Math.sin(T * 13); ctx.fillStyle = '#7a4420'; ctx.fillRect(bx + bw - 1, by + 2, 1, bh - 4); });
+  }
   if (intro.stage < 2) {   // a glossy sheen sweeps across the paper every few seconds
     const k = (T % 4.5) / 1.1; if (k < 1) { ctx.save(); ctx.beginPath(); ctx.rect(bx - 6, by - 16, bw + 12, bh + 16); ctx.clip(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.22 * Math.sin(k * Math.PI);
       const sx = bx - 40 + k * (bw + 80); ctx.fillStyle = '#ffe8d0'; ctx.beginPath(); ctx.moveTo(sx, by - 16); ctx.lineTo(sx + 16, by - 16); ctx.lineTo(sx - 14, bottom); ctx.lineTo(sx - 30, bottom); ctx.fill(); ctx.restore(); } }
@@ -1016,11 +1034,12 @@ function drawGift(dt) {
       const stretch = side * px > 0 ? st : 1 / st;
       ctx.beginPath(); ctx.ellipse(side * 14 * s * stretch, -2 + py * 0.15 * (side * px > 0 ? 1 : 0), 15 * s * stretch, 9 * s, side * 0.35, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = '#b8902c'; for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(side * 13 * s, -2, 7 * s, 4 * s, side * 0.35, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#9a7020'; for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(side * 13 * s, -1, 8 * s, 4.4 * s, side * 0.35, 0, Math.PI * 2); ctx.fill(); }
+    ctx.strokeStyle = '#fff2b4'; ctx.lineWidth = 1.2; for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(side * 14 * s, -2, 13 * s, 7.4 * s, side * 0.35, Math.PI * 1.15, Math.PI * 1.75); ctx.stroke(); } ctx.strokeStyle = 'rgba(130,84,20,0.7)'; for (const side of [-1, 1]) { ctx.beginPath(); ctx.moveTo(side * 5 * s, -2 * s); ctx.quadraticCurveTo(side * 11 * s, -7 * s, side * 19 * s, -6 * s); ctx.stroke(); }      // folds and a highlight along the satin
     rect(-5 * s, -7 * s, 10 * s, 10 * s, '#f8e080');
     ctx.strokeStyle = '#f0d060'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 2); ctx.quadraticCurveTo(px * 0.5 + 8, 16 + py * 0.5, 12 + px, 26 + py); ctx.stroke();   // tail
     ctx.restore();
-    if (intro.stage === 0 && !intro.drag) { const k = (T % 1.4) / 1.4; ctx.globalAlpha = 1 - k; text('👆', cx + 16 + k * 30, by + 8 + k * 14, 14, '#ffffff', 'center'); ctx.globalAlpha = 1; }
+    if (intro.stage === 0 && !intro.drag) { const k = (T % 1.4) / 1.4; ctx.globalAlpha = 1 - k; drawHand(cx + 16 + k * 30, by + 8 + k * 14); ctx.globalAlpha = 1; }
   }
   // untied ribbon strips + flying paper bits
   for (const r of intro.ribbons) { r.vy += 300 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.r += r.vr * dt; ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.r); rect(-r.w / 2, -r.h / 2, r.w, r.h, '#f0d060'); ctx.restore(); }
@@ -1060,30 +1079,32 @@ function drawGift(dt) {
   if (intro.stage === 3 && intro.flash > 0.35) {
     intro.title = Math.min(1, intro.title + dt * 1.8);
     const k = intro.title, sc = 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.12;
-    ctx.save(); ctx.translate(VW / 2, 44); ctx.scale(sc, sc); ctx.globalAlpha = k;
-    text('Štědrý večer s Ondrou', 2, -12, 26, '#3a1020', 'center', true); text('Štědrý večer s Ondrou', 0, -14, 26, '#ffe7a0', 'center', true);
+    ctx.save(); ctx.translate(VW / 2, 62); ctx.scale(sc, sc); ctx.globalAlpha = k;
+    ctx.font = 'bold 34px Rukopis, cursive'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(58,14,40,0.92)'; ctx.lineWidth = 6; ctx.strokeText('Štědrý večer s Ondrou', 0.6, 0); ctx.shadowColor = 'rgba(255,170,70,0.9)'; ctx.shadowBlur = 9 * S; ctx.fillStyle = '#fff0c4'; ctx.fillText('Štědrý večer s Ondrou', 0, -1); ctx.shadowBlur = 0; ctx.textAlign = 'left';
     ctx.restore(); ctx.globalAlpha = 1;
-    if (k >= 1) { ctx.globalAlpha = 0.6 + 0.4 * Math.sin(T * 3); text('Ťukni a pojď dál', VW / 2 + 1, 71, 11, '#3a1020', 'center', true); text('Ťukni a pojď dál', VW / 2, 70, 11, '#fff8e0', 'center', true); ctx.globalAlpha = 1; }
+    if (k >= 1) drawHint('Ťukni a pojď dál', 209, 0.7 + 0.3 * Math.sin(T * 3), VW / 2 + 30);
   }
   // Sabriela reacting in a little framed close-up
   intro.sayT -= dt;
   sab.expr = intro.react;
   const fr = intro.sayT > 0 && Math.floor(T * 9) % 2 && intro.sayT < 2 ? 'talk_' + sab.expr : faceFrame(sab);
-  rect(6, 136, 70, 82, '#e8d8b0'); rect(8, 138, 66, 78, '#2a1c2a');
+  drawPanel(5, 135, 72, 84, 1);
   { const bg = ctx.createLinearGradient(0, 138, 0, 216); bg.addColorStop(0, '#3a2438'); bg.addColorStop(1, '#1a1220'); ctx.fillStyle = bg; ctx.fillRect(8, 138, 66, 78); }
   ctx.save(); ctx.beginPath(); ctx.rect(8, 138, 66, 78); ctx.clip();
   const pb = Math.sin(T * 2.2) * 0.8 + (intro.sayT > 0 && intro.sayAge < 0.3 ? -Math.sin(intro.sayAge / 0.3 * Math.PI) * 3 : 0);
   ctx.drawImage(IMG.sabriela, fi(fr) * 64 + 13, 8, 38, 46, 5, 138 + pb, 76, 92);
-  ctx.globalCompositeOperation = 'lighter'; glow(60, 150, 30, 'rgba(255,200,140,A)', 0.12); ctx.globalCompositeOperation = 'source-over'; ctx.restore();
+  { ctx.globalCompositeOperation = 'multiply'; const lg = ctx.createLinearGradient(8, 0, 74, 20); lg.addColorStop(0, '#9484b4'); lg.addColorStop(0.55, '#ecd0c8'); lg.addColorStop(1, '#fff0dc'); ctx.fillStyle = lg; ctx.fillRect(8, 138, 66, 78); } ctx.globalCompositeOperation = 'source-over'; additive(() => stamp(stampGlow('255,180,100'), 78, 165, 52, 0.28)); ctx.restore();
   intro.sayAge = (intro.sayAge || 0) + dt;
   if (intro.sayT > 0 && intro.say) {
-    ctx.font = 'bold 10px "Trebuchet MS", sans-serif'; const w = ctx.measureText(intro.say).width + 14, k = Math.min(1, intro.sayAge / 0.22), sc = k < 1 ? 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15 : 1;
+    ctx.font = '12px Hra, "Trebuchet MS", sans-serif'; const w = ctx.measureText(intro.say).width + 14, k = Math.min(1, intro.sayAge / 0.22), sc = k < 1 ? 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.15 : 1;
     ctx.save(); ctx.translate(80, 160); ctx.scale(sc, sc); ctx.translate(-80, -160); ctx.globalAlpha = Math.min(1, intro.sayT * 3);
     rect(82, 150, w, 20, '#fbf5e8'); rect(78, 158, 4, 4, '#fbf5e8'); text(intro.say, 89, 155, 10, '#4a2a30', 'left', true); ctx.restore(); ctx.globalAlpha = 1;
   }
   const hint = ['Chyť mašli a zatáhni', 'Roztrhej papír, táhni po něm prstem', 'Ťukej na krabici, něco v ní chrastí!', ''][intro.stage];
-  if (hint) { const hy = 204 + Math.sin(T * 2.5) * 1.5; ctx.globalAlpha = 0.75 + 0.25 * Math.sin(T * 2.5); text(hint, VW / 2 + 31, hy + 1, 11, '#2a1810', 'center', true); text(hint, VW / 2 + 30, hy, 11, '#ffe7a0', 'center', true); ctx.globalAlpha = 1; }
+  if (hint) drawHint(hint, 207, 0.85 + 0.15 * Math.sin(T * 2.5), VW / 2 + 30);
 }
+const HAND = ['...11......', '..1221.....', '..1221.....', '..1221.....', '..1221111..', '1112212211.', '12212222221', '12222222221', '.1222222221', '..122222221', '..12222221.', '...1111111.'];
+function drawHand(x, y) { HAND.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') rect(x + i * 1.2 - 5, y + j * 1.2, 1.25, 1.25, r[i] === '1' ? '#2a1428' : '#fff6e6'); }); }
 function untie() {
   intro.stage = 1; intro.bow = 0; sfx(520, 0.3, 'triangle', 0.1); setTimeout(() => sfx(780, 0.3, 'triangle', 0.08), 120);
   const cx = BOX.x + BOX.w / 2;
@@ -1147,25 +1168,41 @@ function finishPaper() {
 // ---------- minigame 1: decorate the tree ----------
 const MG = {};
 function inTree(x, y) { const top = 26, base = 160; if (y < top || y > base) return false; return Math.abs(x - 178) < 4 + (y - top) * 0.52; }
+const BOXC = { x: 283, y: 14, col: i => 303 + i * 32, row: j => 47 + j * 29 };       // the velvet ornament box
 function startTree() {
   scene = 'tree';
   const kinds = ['violet', 'sparkler', 'silverball', 'owl', 'sparkler', 'sstar', 'plum', 'sparkler', 'moon', 'sparkler', 'wand', 'sparkler'];
-  MG.tray = kinds.map((k, i) => ({ k, x: 300 + (i % 3) * 26, y: 40 + Math.floor(i / 3) * 26, home: [300 + (i % 3) * 26, 40 + Math.floor(i / 3) * 26], placed: false }));
-  MG.drag = null; MG.star = null; MG.done = false;
+  MG.tray = kinds.map((k, i) => { const x = BOXC.col(i % 3), y = BOXC.row(Math.floor(i / 3)); return { k, x, y, home: [x, y], placed: false }; });
+  MG.drag = null; MG.star = null; MG.done = false; MG.happy = 0;
+  sab.x = sab.tx = 262; ondra.x = ondra.tx = 300;
+}
+function drawTrayItem(o, x, y) {
+  if (o.k !== 'sparkler') { drawOrnament(o.k, x, y, 2); return; }
+  rect(x, y - 9, 1, 19, '#8a8a94'); rect(x + 1, y - 9, 1, 19, '#5c5c68'); rect(x - 1, y - 10, 4, 10, '#7a7480'); rect(x - 1, y - 10, 1, 10, '#a8a0b0'); rect(x + 2, y - 7, 1, 7, '#4a4652'); rect(x, y + 9, 2, 1, '#c8c8d4');      // wire with a grey coating
+  for (let i = 0; i < 3; i++) if (Math.sin(T * 2.4 + i * 2 + x) > 0.8) rect(x - 1 + i, y - 9 + i * 3, 1, 1, '#ffffff');
 }
 function drawTreeGame(dt) {
-  camX = clamp(178 - 120, 0, ROOM_W - VW);
-  ctx.drawImage(IMG.room, camX, 0, VW, VH, 0, 0, VW, VH);
-  drawTreeDecor(camX);
-  ctx.globalAlpha = 0.85; rect(284, 20, 100, 136, '#17131f'); ctx.globalAlpha = 1;
-  ctx.strokeStyle = '#e8d8b0'; ctx.strokeRect(284.5, 20.5, 99, 135);
-  text('Ozdoby', 334, 24, 9, '#ffe7a0', 'center', true);
-  for (const o of MG.tray) if (!o.placed && o !== MG.drag) drawOrnament(o.k, o.x, o.y, 2);
-  if (MG.star && MG.star !== MG.drag) drawStar(MG.star.x, MG.star.y, 2);
-  if (MG.drag) { if (MG.drag.star) drawStar(MG.drag.x, MG.drag.y, 2); else drawOrnament(MG.drag.k, MG.drag.x, MG.drag.y, 2); }
-  const left = MG.tray.filter(o => !o.placed).length;
-  text(left ? `Přetáhni ozdoby na stromeček (${12 - left}/12). Prskavky zapálíme později.` : (treeStar ? '' : 'A nakonec hvězdu na špičku!'), 10, 200, 10, '#ffe7a0', 'left', true);
-  updParticles(dt, 0);
+  const cg = 178 - 120; camX += (cg - camX) * (1 - Math.exp(-dt * 5)); if (Math.abs(cg - camX) > 260) camX = cg; camX = snapPx(camX);
+  drawRoomBase(dt);
+  MG.happy -= dt; const watching = MG.drag && !MG.done;
+  sab.expr = MG.done || MG.happy > 0 ? 'smich' : watching ? 'prekvapeni' : 'usmev'; ondra.expr = MG.done ? 'smich' : 'usmev';
+  ctx.save(); ctx.translate(-camX, 0); drawChar(ondra, FLOOR_Y - 3); drawChar(sab, FLOOR_Y); updParticles(dt); ctx.restore();
+  const left = MG.tray.filter(o => !o.placed).length, B = BOXC;
+  drawPanel(B.x, B.y, 104, 144); text('Krabice s ozdobami', B.x + 52, B.y + 4, 8.5, '#ffe9b8', 'center');
+  for (let i = 0; i < 12; i++) {                 // velvet compartments
+    const x = B.col(i % 3), y = B.row(Math.floor(i / 3)), o = MG.tray[i];
+    rect(x - 14, y - 13, 29, 26, '#120b1c'); rect(x - 13, y - 12, 27, 24, '#3a2050'); rect(x - 13, y - 12, 27, 2, '#22122f'); rect(x - 13, y - 12, 2, 24, '#2a1839'); rect(x - 13, y + 11, 27, 1, '#573475');
+    if (o.placed || o === MG.drag) { ctx.fillStyle = 'rgba(14,6,22,0.45)'; ctx.beginPath(); ctx.ellipse(x, y + 1, 7, 6, 0, 0, Math.PI * 2); ctx.fill(); }
+    else { ctx.fillStyle = 'rgba(10,4,16,0.5)'; ctx.beginPath(); ctx.ellipse(x + 1, y + 9, 8, 2, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  for (const o of MG.tray) if (!o.placed && o !== MG.drag) drawTrayItem(o, o.x, o.y + (Math.hypot(o.x - o.home[0], o.y - o.home[1]) < 1 ? 0 : 0));
+  if (MG.star && MG.star !== MG.drag) { additive(() => stamp(stampGlow('255,220,130'), MG.star.x, MG.star.y, 34, 0.6 + 0.2 * Math.sin(T * 4))); drawStar(MG.star.x, MG.star.y, 2); }
+  if (MG.drag) {
+    const o = MG.drag, ok = o.star ? Math.abs(o.x + camX - 178) < 14 && o.y < 40 : inTree(o.x + camX, o.y);
+    additive(() => { stamp(stampGlow(o.star ? '255,220,130' : '200,170,255'), o.x, o.y, ok ? 30 : 20, ok ? 0.75 : 0.35); if (o.star) stamp(stampGlow('255,220,130'), 178 - camX, 20, 26, 0.4 + 0.3 * Math.sin(T * 6)); });
+    if (o.star) drawStar(o.x, o.y, 2); else drawTrayItem(o, o.x, o.y);
+  }
+  if (!treeStar) drawHint(left ? `Přetáhni ozdoby na stromeček  ${12 - left} / 12` : 'A nakonec hvězdu na špičku!');
 }
 function treeDown(x, y) {
   if (MG.done) return;
@@ -1179,45 +1216,49 @@ function treeUp(x, y) {
   const o = MG.drag; MG.drag = null; if (!o) return;
   const wx = x + camX;
   if (o.star) {
-    if (Math.abs(wx - 178) < 14 && y < 40) { treeStar = true; MG.star = null; MG.done = true; sfx(784, 0.6, 'triangle', 0.12); burst(x, 22, 40, ['#ffe680', '#ffffff', '#ffb0c8'], 80, 60); setTimeout(() => { scene = 'room'; say(STORY.treeDone, () => { step = 1; }); }, 1600); }
-    else { o.x = 334; o.y = 140; }
+    if (Math.abs(wx - 178) < 14 && y < 40) { treeStar = true; MG.star = null; MG.done = true; sfx(784, 0.6, 'triangle', 0.12); bell(0.2); burst(wx, 22, 40, ['#ffe680', '#ffffff', '#ffb0c8'], 80, 60); setTimeout(() => { scene = 'room'; say(STORY.treeDone, () => { step = 1; }); }, 1600); }
+    else { o.x = BOXC.col(1); o.y = 90; }
     return;
   }
   if (inTree(wx, y)) {
-    o.placed = true; ornaments.push({ k: o.k, x: wx, y }); sfx(880 + ornaments.length * 30, 0.08, 'square', 0.05); burst(x, y, 6, ['#ffe680', '#ffffff'], 30, 20);
-    if (MG.tray.every(t => t.placed)) MG.star = { star: true, x: 334, y: 140 };
+    o.placed = true; MG.happy = 0.8; ornaments.push({ k: o.k, x: wx, y, t0: T }); sfx(880 + ornaments.length * 30, 0.08, 'square', 0.05); burst(wx, y, 6, ['#ffe680', '#ffffff'], 30, 20);
+    if (MG.tray.every(t => t.placed)) MG.star = { star: true, x: BOXC.col(1), y: 90 };
   } else { o.x = o.home[0]; o.y = o.home[1]; }
 }
 
 // ---------- dinner: sitting opposite each other, the camera cuts between them ----------
-const BOKEH = {
-  sabriela: [[40, 60, 10, '#ffd890'], [70, 40, 6, '#ffe7b0'], [60, 100, 8, '#ffd890'], [90, 75, 5, '#fff0c0'], [330, 50, 14, '#ffc070'], [360, 90, 7, '#ffd890'], [300, 30, 5, '#fff0c0']],
-  ondra: [[50, 50, 16, '#ffc070'], [340, 40, 9, '#ffd890'], [370, 80, 6, '#fff0c0'], [310, 100, 8, '#ffe7b0'], [80, 110, 6, '#ffd890']],
-};
 function startDinner() { scene = 'dinner'; MG.cam = 'ondra'; say(STORY.dinner, startBoats); }
+const DTOP = 124;     // the far edge of the table
 function drawDinner(dt) {
-  const L = dialog ? dialog.lines[dialog.i] : null;
+  const L = dialog ? dialog.lines[dialog.i] : null, was = MG.cam;
   if (L && L.who) MG.cam = L.look ? (L.who === 'ondra' ? 'sabriela' : 'ondra') : L.who;
-  const who = MG.cam, ch = who === 'ondra' ? ondra : sab;
-  const g = ctx.createLinearGradient(0, 0, 0, VH);
-  if (who === 'sabriela') { g.addColorStop(0, '#2a1e26'); g.addColorStop(1, '#4a2e22'); } else { g.addColorStop(0, '#1e1a24'); g.addColorStop(1, '#3e2a24'); }
-  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  if (who === 'sabriela') {     // behind her: the tree out of focus
-    ctx.fillStyle = 'rgba(30,60,40,0.6)'; ctx.beginPath(); ctx.moveTo(70, 0); ctx.lineTo(0, 150); ctx.lineTo(150, 150); ctx.fill();
-  } else {                      // behind him: the window blinds and the lamp
-    for (let y = 30; y < 110; y += 8) rect(250, y, 120, 3, 'rgba(200,190,180,0.12)');
-  }
-  for (const [x, y, r, c] of BOKEH[who]) { const a = 0.18 + 0.06 * Math.sin(T * 2 + x); ctx.globalAlpha = a; ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
-  ctx.globalAlpha = 1;
-  // the person, close up (bust, 3x), breathing
-  const f = fi(faceFrame(ch)), breathe = Math.sin(T * 1.7) > 0.2 ? 0 : 3;
-  ctx.drawImage(IMG[ch.img], f * 64 + 8, 6, 48, 46, VW / 2 - 72 + (who === 'ondra' ? 26 : -26), 8 + breathe, 144, 138);
-  drawDinnerTable(who === 'ondra');
+  if (was !== MG.cam || MG.camT == null) MG.camT = 0; MG.camT += dt;
+  const his = MG.cam === 'ondra', ch = his ? ondra : sab, fl = 0.9 + 0.07 * Math.sin(T * 13) * Math.sin(T * 5.3) + 0.03 * Math.sin(T * 21), push = ease(MG.camT / 9), drift = Math.sin(T * 0.23) * 2;
+  // what each of them really has behind their back: he sits against the window, she sits against the tree
+  ctx.save(); ctx.translate(VW / 2, 90); ctx.scale(1 + push * 0.035, 1 + push * 0.035); ctx.translate(-VW / 2, -90);
+  backdrop((his ? 262 : 124) + drift, his ? 26 : 22, 150, dt);
+  ctx.fillStyle = 'rgba(18,8,24,0.34)'; ctx.fillRect(0, 0, VW, VH);
+  const warm = [255, Math.round(176 + 12 * fl), 104], breathe = 1.5 - 1.5 * Math.sin(T * 1.7), slide = (1 - ease(MG.camT / 0.5)) * (his ? 8 : -8);
+  bust(ch, fi(faceFrame(ch)), null, his ? 1 : -1, warm, [186, 160, 186], VW / 2 - 78 + (his ? -14 : 14) + slide, 4 + breathe, 156, 173, fl);
+  ctx.restore();
+  const y0 = DTOP;
+  pixelPass(() => { ctx.translate(0, y0 - 140); drawDinnerTable(his); ctx.setTransform(1, 0, 0, 1, 0, 0); });
+  const cx = his ? 330 : 70;
+  buildLight([84, 64, 82], [{ x: cx, y: y0 + 12, r: 290, c: [255, 186, 112], a: 0.56 * fl, sy: 0.7 }, { x: his ? 160 : 240, y: y0 + 24, r: 170, c: [255, 206, 156], a: 0.42, sy: 0.7 }]); multiplyLight(y0);
+  for (let i = 0; i < 12; i++) { const k = (T * 0.4 + i / 12) % 1; ctx.globalAlpha = (1 - k) * 0.3 * Math.min(1, k * 6); rect((his ? 160 : 240) - 18 + Math.sin(k * 8 + T) * 4, y0 + 14 - k * 30, 1, 2, '#ffe8d0'); } ctx.globalAlpha = 1;       // steam from the fish, lit by the candle
+  { const fy = y0 - 40, sw = Math.sin(T * 13) * Math.sin(T * 5.3) * 1.2; candleFlame(cx, fy + 9, sw, 1.25, fl);
+    additive(() => { ctx.save(); ctx.scale(1, 0.25); stamp(stampGlow('255,176,90'), cx, (y0 + 6) / 0.25, 90, 0.35 * fl); ctx.restore(); stamp(stampGlow('255,220,150'), his ? 271 : 131, y0 - 22, 7, 0.55 * fl); }); }   // light pools on the cloth, a spark in the wine
+  additive(() => { for (const [x, y, r, c] of his ? [[18, 150, 30, '255,190,110'], [388, 60, 22, '255,214,150']] : [[384, 146, 32, '255,190,110'], [10, 50, 20, '200,170,255']]) stamp(stampDisc(c), x + drift * 3, y, r, 0.12 + 0.03 * Math.sin(T + x)); });      // something out of focus right in front of the lens
+}
+function candleFlame(x, y, sway, k = 1, a = 1) {      // y = the wick; a soft halo, an orange body and a pale core that lean together
+  additive(() => { stamp(stampGlow('255,166,84'), x + 0.5, y - 5 * k, 62 * k, 0.5 * a); stamp(stampGlow('255,210,130'), x + 0.5, y - 5 * k, 17 * k, 0.8 * a); });
+  const body = (w, h, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x + 0.5 - w, y - h * 0.25); ctx.quadraticCurveTo(x + 0.5 - w * 0.8 + sway * 0.5, y - h * 0.62, x + 0.5 + sway, y - h); ctx.quadraticCurveTo(x + 0.5 + w * 0.9 + sway * 0.5, y - h * 0.6, x + 0.5 + w, y - h * 0.25); ctx.quadraticCurveTo(x + 0.5, y + h * 0.12, x + 0.5 - w, y - h * 0.25); ctx.fill(); };
+  body(2.3 * k, 10 * k, '#ff9a34'); body(1.6 * k, 7.6 * k, '#ffcf6a'); body(0.9 * k, 5 * k, '#fff8d8');
 }
 function drawDinnerTable(his) {
   // tablecloth in perspective, a red runner running towards the other person, the far edge catching candle light
   const tc = ctx.createLinearGradient(0, 140, 0, VH); tc.addColorStop(0, '#efe4d2'); tc.addColorStop(0.3, '#d9cab2'); tc.addColorStop(1, '#a8957c');
-  ctx.fillStyle = tc; ctx.fillRect(0, 140, VW, VH - 140); rect(0, 140, VW, 1, '#fff6e6');
+  ctx.fillStyle = tc; ctx.fillRect(0, 140, VW, VH - 100); rect(0, 140, VW, 1, '#fff6e6');
   for (const x of [60, 140, 260, 340]) { ctx.fillStyle = 'rgba(120,100,80,0.12)'; ctx.beginPath(); ctx.moveTo(x, 141); ctx.lineTo(x + (x - 200) * 0.6 - 2, VH); ctx.lineTo(x + (x - 200) * 0.6 + 2, VH); ctx.fill(); }   // folds
   ctx.fillStyle = '#8e1e26'; ctx.beginPath(); ctx.moveTo(176, 140); ctx.lineTo(224, 140); ctx.lineTo(268, VH); ctx.lineTo(132, VH); ctx.fill();
   ctx.fillStyle = '#d8a84a'; for (let y = 144; y < VH; y += 7) { const k = (y - 140) / 84, l = 176 - 44 * k, r = 224 + 44 * k; rect(l + 3, y, 2, 1, '#d8a84a'); rect(r - 5, y, 2, 1, '#d8a84a'); }
@@ -1228,12 +1269,11 @@ function drawDinnerTable(his) {
   ctx.fillStyle = '#f4eee4'; ctx.beginPath(); ctx.ellipse(his ? 128 : 270, 143, 14, 3, 0, 0, Math.PI * 2); ctx.fill();
   for (let k = 0; k < 4; k++) { const x = (his ? 120 : 262) + k * 5; rect(x, 139, 4, 4, '#9a5a2c'); rect(x + 1, 140, 1, 1, '#ffffff'); }
   // candle in a brass holder, with a drip and a living flame
-  const cx = his ? 330 : 70, fl = Math.sin(T * 13) * Math.sin(T * 5.3) * 1.4;
+  const cx = his ? 330 : 70;
   ctx.fillStyle = 'rgba(60,30,10,0.25)'; ctx.beginPath(); ctx.ellipse(cx + 6, 150, 18, 3, 0, 0, Math.PI * 2); ctx.fill();
   rect(cx - 7, 144, 15, 4, '#a8803a'); rect(cx - 7, 144, 15, 1, '#e8c070'); rect(cx - 4, 141, 9, 3, '#c89a48');
   rect(cx - 3, 112, 7, 29, '#f5efe2'); rect(cx + 2, 112, 2, 29, '#e2d8c6'); rect(cx - 3, 113, 2, 6, '#fffaf0'); rect(cx - 4, 112, 2, 4, '#f5efe2');
-  ctx.globalCompositeOperation = 'lighter'; glow(cx, 104, 34, 'rgba(255,190,100,A)', 0.35 + 0.05 * fl); ctx.globalCompositeOperation = 'source-over';
-  rect(cx - 1 + fl, 102, 3, 7, '#ffb04a'); rect(cx + fl * 0.6, 100, 2, 4, '#fff3b0'); rect(cx, 109, 1, 3, '#3a2a20');
+  rect(cx, 109, 1, 3, '#3a2a20');
   // the plate: shadow, rim with a gold line, the light fish with grill marks and dill, lemon, potato salad, a curl of steam
   const px = his ? 160 : 240;
   ctx.fillStyle = 'rgba(70,50,30,0.3)'; ctx.beginPath(); ctx.ellipse(px + 4, 167, 64, 15, 0, 0, Math.PI * 2); ctx.fill();
@@ -1249,7 +1289,6 @@ function drawDinnerTable(his) {
   ctx.fillStyle = '#efdc98'; ctx.beginPath(); ctx.ellipse(px + 22, 161, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f8ecb8'; ctx.beginPath(); ctx.ellipse(px + 19, 158, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
   for (let k = 0; k < 14; k++) rect(px + 8 + (k * 7) % 27, 156 + (k * 5) % 8, 2, 2, ['#e08a3a', '#6aa84a', '#f8f0d0', '#c8a860'][k % 4]);
-  for (let i = 0; i < 12; i++) { const k = (T * 0.4 + i / 12) % 1; ctx.globalAlpha = (1 - k) * 0.25 * Math.min(1, k * 6); rect(px - 18 + Math.sin(k * 8 + T) * 4, 154 - k * 26, 1, 2, '#ffffff'); }
   ctx.globalAlpha = 1;
   // cutlery: fork on a red napkin to the left, knife to the right
   rect(px - 80, 156, 12, 20, '#b0262e'); rect(px - 80, 156, 12, 2, '#d84a52');
@@ -1262,8 +1301,6 @@ function drawDinnerTable(his) {
   ctx.fillStyle = '#a8344a'; ctx.beginPath(); ctx.ellipse(gx, 115, 8, 1.5, 0, 0, Math.PI * 2); ctx.fill();
   rect(gx - 6, 106, 1, 14, 'rgba(255,255,255,0.7)'); rect(gx + 4, 117, 2, 2, '#ffd890');
   rect(gx, 127, 1, 16, '#dfe6f0'); ctx.fillStyle = 'rgba(220,230,245,0.6)'; ctx.beginPath(); ctx.ellipse(gx, 144, 7, 1.6, 0, 0, Math.PI * 2); ctx.fill();
-  // the near edge of the table falls into shadow
-  const ne = ctx.createLinearGradient(0, 196, 0, VH); ne.addColorStop(0, 'rgba(20,10,10,0)'); ne.addColorStop(1, 'rgba(20,10,10,0.45)'); ctx.fillStyle = ne; ctx.fillRect(0, 196, VW, VH - 196);
 }
 
 // ---------- minigame 2: walnut-shell boats ----------
@@ -1324,13 +1361,20 @@ function drawTableBg() {
   { const x = 22, y = 178; ctx.fillStyle = 'rgba(20,8,4,0.35)'; ctx.beginPath(); ctx.ellipse(x + 2, y + 9, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
     rect(x - 8, y - 6, 16, 14, '#b8262a'); rect(x - 8, y - 6, 16, 2, '#e04a4a'); rect(x + 8, y - 3, 3, 1, '#b8262a'); rect(x + 10, y - 3, 1, 6, '#b8262a'); rect(x + 8, y + 2, 3, 1, '#b8262a');
     rect(x - 6, y - 5, 12, 2, '#7a3a14'); rect(x - 5, y + 1, 2, 2, '#ffffff'); rect(x - 2, y + 1, 2, 2, '#ffffff'); rect(x + 1, y + 1, 2, 2, '#ffffff');
-    for (let i = 0; i < 8; i++) { const k = (T * 0.4 + i / 8) % 1; ctx.globalAlpha = (1 - k) * 0.35; rect(x + Math.sin(k * 7 + T) * 3, y - 8 - k * 24, 1, 2, '#ffffff'); } ctx.globalAlpha = 1; }
+  }
   // plates of cukroví (left) and mandarins (right)
   for (const [x, y, rx] of [[27, 120, 20], [378, 152, 18]]) { ctx.fillStyle = 'rgba(20,8,4,0.35)'; ctx.beginPath(); ctx.ellipse(x + 2, y + 4, rx + 1, rx * 0.55, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#f7f3ec'; ctx.beginPath(); ctx.ellipse(x, y, rx, rx * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#d8b460'; ctx.beginPath(); ctx.ellipse(x, y, rx - 3, rx * 0.55 - 2, 0, 0, Math.PI * 2); ctx.stroke(); }
   for (const sn of snackList()) if (!sn.eaten) drawSnack(sn.k, sn.x, sn.y); else { rect(sn.x - 1, sn.y + 1, 1, 1, '#d8b070'); rect(sn.x + 2, sn.y, 1, 1, '#d8b070'); }
-  // out-of-focus advent candles glowing at the top right
-  for (let k = 0; k < 4; k++) { const x = 330 + k * 14, y = 14 + (k % 2) * 4; glow(x, y, 22, 'rgba(255,190,100,A)', 0.22 + 0.06 * Math.sin(T * 8 + k)); rect(x - 2, y + 2, 5, 14, 'rgba(245,239,226,0.55)'); rect(x - 1, y - 3 + Math.sin(T * 9 + k), 2, 4, '#ffc25a'); }
+  for (let k = 0; k < 4; k++) { const x = 330 + k * 14, y = 14 + (k % 2) * 4; ctx.fillStyle = 'rgba(16,6,4,0.4)'; ctx.beginPath(); ctx.ellipse(x + 3, y + 16, 6, 2.4, 0, 0, Math.PI * 2); ctx.fill(); rect(x - 2, y + 2, 5, 14, '#f2eadb'); rect(x + 1, y + 2, 2, 14, '#d6cab6'); rect(x - 2, y + 2, 5, 1, '#fffaf0'); }
+}
+const ADVENT = [0, 1, 2, 3].map(k => [330 + k * 14, 16 + (k % 2) * 4]);
+function tableLights(extra = []) {      // four advent candles in the corner, a mild lamp overhead, plus whatever burns in this scene
+  return [...ADVENT.map(([x, y], k) => ({ x, y, r: 150, c: [255, 180, 104], a: 0.17 + 0.02 * Math.sin(T * 11 + k * 2) })), { x: 200, y: 100, r: 230, c: [255, 208, 150], a: 0.34, sy: 0.8 }, ...extra];
+}
+function tableGlow() {
+  ADVENT.forEach(([x, y], k) => candleFlame(x, y, Math.sin(T * 9 + k * 2) * Math.sin(T * 4 + k) * 1.1, 0.8, 0.62));
+  for (let i = 0; i < 10; i++) { const k = (T * 0.3 + i / 10) % 1; ctx.globalAlpha = (1 - k) * 0.4 * Math.min(1, k * 5); rect(22 + Math.sin(k * 7 + T) * 3.5, 170 - k * 30, 1, 2, '#ffe6cc'); } ctx.globalAlpha = 1;       // steam from the tea
 }
 function drawNoms(dt) {
   if (!MG.noms) return;
@@ -1355,13 +1399,9 @@ function drawBowl() {
     ctx.globalAlpha = 0.18 + 0.12 * Math.sin(T * 2 + k); rect(x, y, 6 + (k % 3) * 3, 1, '#7ad0e0');
   }
   ctx.globalAlpha = 1;
-  // reflections of both little flames stretch across the water
   // depth: the water darkens towards the enamel wall, a soft window reflection on the surface
   const ed = ctx.createRadialGradient(cx, cy + 5, 40, cx, cy + 5, rx - 10); ed.addColorStop(0, 'rgba(0,0,0,0)'); ed.addColorStop(1, 'rgba(2,12,20,0.55)'); ctx.fillStyle = ed; ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2 + 10);
   ctx.save(); ctx.translate(cx - 70, cy - 30); ctx.rotate(-0.25); ctx.fillStyle = 'rgba(200,230,255,0.07)'; ctx.fillRect(-24, -6, 48, 14); ctx.fillStyle = 'rgba(200,230,255,0.05)'; ctx.fillRect(-20, 12, 40, 6); ctx.restore();
-  ctx.globalCompositeOperation = 'lighter';
-  for (const b of [MG.mine, MG.his]) { pool(b.x, b.y + 8, 26, 9, 'rgba(255,170,70,A)', 0.35); for (let i = 0; i < 9; i++) { ctx.globalAlpha = (1 - i / 9) * 0.7; rect(b.x - 1 + Math.sin(T * 6 + i + b.a) * (1 + i * 0.4), b.y + 6 + i * 3, 3 - (i > 4 ? 1 : 0), 2, i % 2 ? '#c08030' : '#f0c060'); } }
-  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   // a few floating star anise and an orange slice
   for (const [k, c] of [[0, '#7a3a1a'], [1, '#e8862a'], [2, '#7a3a1a']]) {
     const ang = T * 0.18 + k * 2.1, x = cx + Math.cos(ang) * (70 + k * 15), y = cy + 5 + Math.sin(ang) * (30 + k * 6);
@@ -1379,7 +1419,7 @@ function drawBoat(b, label, mine) {
   // wake behind a moving shell
   if (sp > 8) { ctx.strokeStyle = 'rgba(190,230,240,0.35)'; ctx.beginPath(); ctx.ellipse(b.x - b.vx * 0.08, b.y + 2 - b.vy * 0.08, 14, 5, 0, 0, Math.PI * 2); ctx.stroke(); }
   ctx.fillStyle = 'rgba(0,10,16,0.45)'; ctx.beginPath(); ctx.ellipse(b.x + 2, b.y + 4, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.save(); ctx.translate(Math.round(b.x), Math.round(b.y + bob)); ctx.rotate(tilt);
+  ctx.save(); ctx.translate(snapPx(b.x), snapPx(b.y + bob)); ctx.rotate(tilt);
   // walnut half: dark wrinkled shell, lighter rim, the hollow inside
   ctx.fillStyle = '#5a3a1e'; ctx.beginPath(); ctx.ellipse(0, 1, 13, 7, 0, 0, Math.PI * 2); ctx.fill();
   for (let k = -10; k <= 10; k += 4) { rect(k, 2 + Math.abs(k) * 0.15, 2, 1, '#3e2612'); rect(k + 1, 4, 2, 1, '#7a5230'); }
@@ -1389,15 +1429,17 @@ function drawBoat(b, label, mine) {
   // a candle stub in a blob of wax, flame with its own glow
   rect(-2, -9, 5, 8, '#f5efe2'); rect(1, -9, 2, 8, '#e2d8c6'); rect(-3, -2, 7, 2, '#efe6d4');
   const fl = Math.sin(T * 12 + b.a * 7) * 0.8;
-  ctx.globalCompositeOperation = 'lighter'; glow(fl, -14, 16, 'rgba(255,180,80,A)', 0.55); ctx.globalCompositeOperation = 'source-over';
-  rect(-1 + fl, -15, 3, 5, '#ffb04a'); rect(fl, -16, 2, 3, '#fff3b0'); rect(0, -10, 1, 1, '#3a2a20');
+  rect(0, -10, 1, 1, '#3a2a20'); candleFlame(0, -9.5, fl - b.vx * 0.05, 0.85, 0.7);
   // a tiny paper flag with an initial
   rect(5, -18, 1, 10, '#d8c8a8'); rect(6, -18, 7, 5, mine ? '#f4a8c0' : '#a8c8f4'); text(label[0], 9.5, -18, 5, '#3a2030', 'center');
   ctx.restore();
 }
 function drawBoats(dt) {
-  drawTableBg();
-  drawBowl();
+  pixelPass(() => { drawTableBg(); drawBowl(); });       // crisp pixels for the still life, then light it; the little boats glide on top
+  const flick = b => 0.92 + 0.08 * Math.sin(T * 12 + b.a * 7), lit = MG.done ? 1.25 : 1;
+  sceneLight([66, 58, 92], tableLights([MG.mine, MG.his].map(b => ({ x: b.x, y: b.y - 8, r: 150, c: [255, 178, 98], a: 0.62 * flick(b) * lit, sy: 0.8 }))));
+  additive(() => { for (const b of [MG.mine, MG.his]) { ctx.save(); ctx.scale(1, 0.42); stamp(stampGlow('255,164,76'), b.x, (b.y + 8) / 0.42, 46, 0.42 * flick(b)); ctx.restore(); for (let i = 0; i < 10; i++) { ctx.globalAlpha = (1 - i / 10) * 0.5; ctx.fillStyle = i % 2 ? '#c08030' : '#f0c060'; const w = 4 - i * 0.28; ctx.fillRect(b.x + 0.5 - w / 2 + Math.sin(T * 5 + i * 1.3 + b.a) * (0.6 + i * 0.35), b.y + 7 + i * 3, w, 1.6); } } });     // the flames stretch across the water
+  tableGlow();
   MG.ripples = MG.ripples.filter(r => (r.r += 45 * dt) < 46);
   for (const r of MG.ripples) for (const k of [0, 7]) { if (r.r - k < 1) continue; ctx.strokeStyle = `rgba(200,240,250,${(1 - r.r / 46) * (k ? 0.4 : 0.8)})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r - k, (r.r - k) * 0.48, 0, 0, Math.PI * 2); ctx.stroke(); }
   for (const b of [MG.mine, MG.his]) {
@@ -1423,7 +1465,7 @@ function drawBoats(dt) {
   if (MG.together > 0) { ctx.globalCompositeOperation = 'lighter'; glow((MG.mine.x + MG.his.x) / 2, MG.mine.y - 14, 40, 'rgba(255,170,120,A)', Math.min(0.5, MG.together * 0.4)); ctx.globalCompositeOperation = 'source-over'; }
   if (MG.done) { MG.ht = (MG.ht || 0) + dt; for (let k = 0; k < 3; k++) { const t = (MG.ht + k * 0.5) % 1.5; ctx.globalAlpha = 1 - t / 1.5; text('♥', (MG.mine.x + MG.his.x) / 2 + Math.sin(t * 4 + k) * 8, MG.mine.y - 26 - t * 30, 12 + k * 2, '#ff7a9a', 'center', true); } ctx.globalAlpha = 1; }
   updParticles(dt);
-  text('Ťukej do vody za svou lodičkou a dostrkej ji k té Ondrově', VW / 2, 208, 10, '#ffe7a0', 'center', true);
+  if (!MG.done) drawHint('Ťukej do vody za svou lodičkou a dostrkej ji k té Ondrově', 209);
 }
 function boatsTap(x, y) {
   if (nibble(x, y)) return;
@@ -1434,10 +1476,38 @@ function boatsTap(x, y) {
 }
 
 // ---------- minigame 3: giant snowflakes on the tongue, knee-deep in powder snow at night ----------
+// the night sky shared by the snow scene and the ending: stars, a moon with craters and a halo, a faint curtain of light, slow clouds
+function drawNight(par, h, moonX = 330) {
+  const g = ctx.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#03040f'); g.addColorStop(0.5, '#0b1030'); g.addColorStop(1, '#26295a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  additive(() => {
+    for (let i = 0; i < 26; i++) {                 // a barely-there aurora
+      const x = i * 18 - 20 + Math.sin(T * 0.13 + i * 0.4) * 14, y = 46 + Math.sin(i * 0.5 + T * 0.21) * 13, a = 0.055 * (0.5 + 0.5 * Math.sin(T * 0.4 + i * 0.7)) * (0.5 + 0.5 * Math.sin(i * 0.23 + 1));
+      ctx.globalAlpha = a; ctx.drawImage(stampGlow(i % 5 < 3 ? '90,220,190' : '150,110,255'), x - 22, y - 44, 44, 92);
+    }
+  });
+  for (let k = 0; k < 90; k++) { const tw = 0.5 + 0.5 * Math.sin(T * (0.8 + k % 4 * 0.6) + k * 1.7), x = ((k * 97.3 - par * 4) % VW + VW) % VW, y = (k * 53.7) % (h * 0.62); ctx.globalAlpha = 0.25 + 0.65 * tw; const z = k % 11 === 0 ? 1.4 : 0.8; ctx.fillStyle = k % 7 === 0 ? '#ffe9c8' : '#e2eaff'; ctx.fillRect(x, y, z, z); if (k % 23 === 0 && tw > 0.7) { ctx.globalAlpha *= 0.5; ctx.fillRect(x - 1.6, y + 0.4, 4.6, 0.6); ctx.fillRect(x + 0.4, y - 1.6, 0.6, 4.6); } }
+  ctx.globalAlpha = 1;
+  const mx = moonX - par * 6, my = 38;
+  additive(() => { stamp(stampGlow('150,170,255'), mx, my, 110, 0.32); stamp(stampGlow('210,220,255'), mx, my, 40, 0.4); });
+  for (let r = -10; r < 10; r++) { const w = Math.round(Math.sqrt(106 - (r + 0.5) ** 2)), sh = Math.round(Math.sqrt(Math.max(0, 106 - (r + 2.5) ** 2))) - 3; rect(mx - w, my + r, w * 2, 1, '#c4cbe6'); rect(mx - w, my + r, w + Math.max(0, Math.min(w, sh)), 1, '#e6eaf8'); }      // a round pixel moon, shaded on one side
+  for (const [a, b, w, q] of [[-5, -5, 3, 3], [1, -1, 4, 3], [-6, 3, 2, 2], [-1, 6, 3, 2], [3, -7, 2, 2]]) { rect(mx + a, my + b, w, q, '#bcc4e0'); rect(mx + a, my + b, w, 1, '#a4aed0'); }
+  for (let i = 0; i < 5; i++) { const x = ((T * (3 + i * 1.2) + i * 97) % (VW + 240)) - 120, y = 28 + i * 11; ctx.globalAlpha = 0.3; ctx.imageSmoothingEnabled = true; ctx.drawImage(stampGlow('18,20,50'), x - 80, y - 9, 160, 18); ctx.globalAlpha = 0.1; ctx.drawImage(stampGlow('150,166,230'), x - 60, y - 9, 120, 9); ctx.imageSmoothingEnabled = false; } ctx.globalAlpha = 1;
+}
+function chimneySmoke(x, y, k = 1) { ctx.imageSmoothingEnabled = true; for (let i = 0; i < 12; i++) { const q = (T * 0.09 + i / 12) % 1; stamp(stampGlow('168,172,206'), x + Math.sin(q * 5 + T * 0.4) * 5 * q * k + q * q * 26 * k, y - q * 46 * k, (3 + q * 13) * k, 0.26 * (1 - q) * Math.min(1, q * 8)); } ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; }
+function drawCottage(x, y) {            // the little house: warm rooms behind the panes, the tree in one window and Ondra waiting in the other
+  for (const [x0, w] of [[18, 25], [76, 25]]) { const g = ctx.createLinearGradient(0, y + 62, 0, y + 84); g.addColorStop(0, '#ffdc92'); g.addColorStop(1, '#e88f3e'); ctx.fillStyle = g; ctx.fillRect(x + x0, y + 62, w, 23); }
+  { const g = '#7a4a1e'; for (let i = 0; i < 8; i++) rect(x + 31 - i * 0.8, y + 67 + i * 2, 1 + i * 1.6, 2, i % 2 ? '#3e6a34' : '#2e5628'); rect(x + 31, y + 65, 2, 2, '#fff2b0'); for (let i = 0; i < 6; i++) if (Math.sin(T * 3 + i * 2) > -0.2) rect(x + 28 + (i * 5) % 8, y + 71 + i * 2, 1, 1, ['#fff2b0', '#ff9ab0', '#c8a8ff'][i % 3]); rect(x + 18, y + 83, 25, 1, g); }
+  { const wx = x + 89 + Math.sin(T * 0.5) * 1.5, wv = Math.sin(T * 0.35) > 0.2 ? Math.sin(T * 7) * 1.5 : null, c = '#4a2a20'; rect(wx - 2, y + 66, 5, 6, c); rect(wx - 2, y + 65, 5, 2, '#6e4a2a'); rect(wx - 4, y + 72, 9, 13, '#26304e'); rect(wx, y + 72, 1, 8, '#e8dcc8'); if (wv !== null) { rect(wx + 5, y + 68 + (wv > 0 ? 0 : 1), 2, 6, '#26304e'); rect(wx + 5 + wv, y + 66, 2, 2, c); } }       // he waves from time to time
+  rect(x + 56, y + 35, 6, 6, '#ffc878'); ctx.drawImage(IMG.dum, Math.round(x), Math.round(y));
+  rect(x + 30, y + 62, 1, 23, '#e8dccb'); rect(x + 88, y + 62, 1, 23, '#e8dccb'); rect(x + 18, y + 73, 25, 1, '#e8dccb'); rect(x + 76, y + 73, 25, 1, '#e8dccb');
+  additive(() => { for (const wx of [30, 88]) { stamp(stampGlow('255,176,92'), x + wx, y + 74, 46, 0.34); } stamp(stampGlow('255,190,110'), x + 59, y + 38, 14, 0.4);
+    for (let i = 0; i < 17; i++) { const q = i / 16, ex = x + 4 + q * 110, ey = y + 56 - (1 - Math.abs(q * 2 - 1)) * 42, a = 0.5 + 0.5 * Math.sin(T * 2 + i * 2.3), c = ['255,210,120', '255,130,150', '140,190,255', '190,140,255'][i % 4]; stamp(stampGlow(c), ex, ey, 6, 0.4 + 0.6 * a); stamp(stampGlow('255,255,240'), ex, ey, 1.8, 0.9); } });      // fairy lights along the roof
+}
 const HOR = 152, SNOW_TOP = 196, FEET = 223, LANTERN = { x: 300, y: 118 };   // horizon, the surface she wades in, her (buried) feet
 function startSnow() {
   scene = 'snow'; MG.cx = 170; MG.vx = 0; MG.flakes = []; MG.caught = 0; MG.need = 12; MG.spawn = 0.3; MG.done = false; MG.keys = {};
-  MG.trail = []; MG.lastStep = MG.cx; MG.happy = 0; MG.comet = null; MG.kick = [];
+  MG.trail = []; MG.lastStep = MG.cx; MG.walk = 0; MG.happy = 0; MG.comet = null; MG.kick = [];
   MG.fg = Array.from({ length: 40 }, () => ({ x: rand(0, VW), y: rand(0, VH), v: rand(30, 50), s: 3 }));      // near, big, fast
   MG.bg = Array.from({ length: 90 }, () => ({ x: rand(0, VW), y: rand(0, VH), v: rand(6, 14), s: 1 }));       // far, tiny, slow
 }
@@ -1452,14 +1522,7 @@ function glow(x, y, r, col, a) { const g = ctx.createRadialGradient(x, y, 0, x, 
 let silC = null;
 function drawSnow3(dt) {
   const par = (MG.cx - VW / 2) / VW;                                 // parallax from her position
-  // night sky
-  const g = ctx.createLinearGradient(0, 0, 0, SNOW_TOP); g.addColorStop(0, '#020309'); g.addColorStop(0.55, '#090c22'); g.addColorStop(1, '#171734');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  for (let k = 0; k < 70; k++) { ctx.globalAlpha = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(T * (1 + k % 3) + k)); rect((k * 97 - par * 4) % VW, (k * 53) % 100, 1, 1, '#e8eeff'); }
-  ctx.globalAlpha = 1;
-  glow(330 - par * 6, 38, 50, 'rgba(200,210,255,A)', 0.14); ctx.fillStyle = '#c8cce4'; ctx.beginPath(); ctx.arc(330 - par * 6, 38, 10, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#aab0cc'; ctx.beginPath(); ctx.arc(326 - par * 6, 35, 3, 0, Math.PI * 2); ctx.fill();
-  for (let i = 0; i < 5; i++) { const x = ((T * (4 + i * 1.5) + i * 97) % (VW + 160)) - 80; ctx.fillStyle = `rgba(14,14,30,${0.55 + i * 0.06})`; ctx.beginPath(); ctx.ellipse(x, 30 + i * 9, 50 + i * 8, 5 + i, 0, 0, Math.PI * 2); ctx.fill(); }   // slow dark clouds
+  drawNight(par, SNOW_TOP);
   // comet (Ježíšek) after the last flake: a glint, then a blazing comet sweeps the sky with a gold and blue tail,
   // lights up the whole night, a shockwave ring and bells as it passes, and it leaves a glittering trail of stardust
   if (MG.comet) {
@@ -1484,7 +1547,7 @@ function drawSnow3(dt) {
     }
     if (moving) {
       const pulse = 1 + 0.15 * Math.sin(C.t * 30);
-      glow(hx, hy, 60 * pulse, 'rgba(255,214,140,A)', 0.35); glow(hx, hy, 24, 'rgba(255,250,230,A)', 0.9); glow(hx, hy, 9, 'rgba(255,255,255,A)', 1);
+      glow(hx, hy, 80 * pulse, 'rgba(255,214,140,A)', 0.35); glow(hx, hy, 24, 'rgba(255,250,230,A)', 0.9); glow(hx, hy, 9, 'rgba(255,255,255,A)', 1);
       for (let i = 0; i < 8; i++) {                         // lens-flare spikes
         const a = C.t * 1.8 + i * Math.PI / 4, L = (i % 2 ? 14 : 30) * pulse;
         ctx.strokeStyle = `rgba(255,248,220,${i % 2 ? 0.35 : 0.6})`; ctx.lineWidth = i % 2 ? 1 : 1.5; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + Math.cos(a) * L, hy + Math.sin(a) * L); ctx.stroke();
@@ -1501,34 +1564,23 @@ function drawSnow3(dt) {
     ctx.globalCompositeOperation = 'source-over';
     if (C.t > 5.6 && !C.done) { C.done = true; setTimeout(() => { scene = 'room'; fade = 1; sab.x = sab.tx = 100; ondra.x = ondra.tx = 150; say(STORY.outsideDone, () => { step = 3; sparkLit = true; sfx(1200, 0.5, 'sawtooth', 0.03); say(STORY.sparks, () => { spark.stage = 'back'; spark.t = 0; }); }); }, 700); }
   }
-  // far hills, then two layers of snowy firs (parallax)
-  ctx.fillStyle = '#0c1028'; ctx.beginPath(); ctx.moveTo(0, HOR); for (let x = 0; x <= VW; x += 10) ctx.lineTo(x, 126 + Math.sin((x + par * 20) / 50) * 8 + Math.sin(x / 17) * 2); ctx.lineTo(VW, HOR); ctx.fill();
-  ctx.fillStyle = '#161c3a'; ctx.beginPath(); ctx.moveTo(0, HOR); for (let x = 0; x <= VW; x += 10) ctx.lineTo(x, 126 + Math.sin((x + par * 20) / 50) * 8 + Math.sin(x / 17) * 2 + 2); ctx.lineTo(VW, HOR); ctx.fill();
-  const fir = (cx, base, h, dark, snow) => {
-    for (let k = 0; k < 4; k++) { const ty = base - h + k * h * 0.22, w = h * (0.16 + k * 0.1);
-      ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(cx, ty); ctx.lineTo(cx - w, ty + h * 0.32); ctx.lineTo(cx + w, ty + h * 0.32); ctx.fill();
-      ctx.fillStyle = snow; ctx.beginPath(); ctx.moveTo(cx, ty); ctx.lineTo(cx - w * 0.8, ty + h * 0.26); ctx.lineTo(cx - w * 0.3, ty + h * 0.22); ctx.lineTo(cx + w * 0.2, ty + h * 0.27); ctx.lineTo(cx + w * 0.8, ty + h * 0.26); ctx.fill(); }
-    rect(cx - 1, base - 3, 3, 4, '#0c0e1c');
-  };
-  for (const [x0, h] of [[20, 42], [70, 50], [190, 46], [250, 38], [350, 52], [395, 40]]) fir(x0 - par * 14, HOR + 2, h, '#080c1c', '#36406a');
-  // the house with warm windows, fairy lights on the eaves
-  const hx = -10 - par * 30;
-  rect(hx, 92, 96, HOR + 4 - 92, '#1a1428'); ctx.fillStyle = '#e8eef8'; ctx.beginPath(); ctx.moveTo(hx - 6, 94); ctx.lineTo(hx + 48, 70); ctx.lineTo(hx + 102, 94); ctx.fill();
-  ctx.fillStyle = '#1a1428'; ctx.beginPath(); ctx.moveTo(hx, 94); ctx.lineTo(hx + 48, 74); ctx.lineTo(hx + 96, 94); ctx.fill();
-  for (const wx of [hx + 14, hx + 54]) { rect(wx, 110, 26, 30, '#c88a40'); rect(wx + 2, 112, 22, 10, '#e0a858'); rect(wx + 12, 110, 2, 30, '#1a1428'); rect(wx, 124, 26, 2, '#1a1428'); rect(wx - 2, 140, 30, 3, '#e8eef8'); glow(wx + 13, 126, 44, 'rgba(255,200,110,A)', 0.28); }
-  for (let x = hx; x < hx + 96; x += 7) { const on = Math.sin(T * 3 + x) > -0.3; rect(x, 95 + (x % 2), 2, 2, on ? ['#ffe7a0', '#ff9ab0', '#a8d8ff'][(x / 7 | 0) % 3] : '#5a5050'); }
-  // lantern post with a warm pool of light
-  const lx = LANTERN.x - par * 50;
-  rect(lx - 1, LANTERN.y, 3, 172 - LANTERN.y, '#14141c'); rect(lx - 3, 168, 7, 4, '#14141c'); rect(lx - 5, LANTERN.y - 10, 11, 10, '#1c1c24'); rect(lx - 3, LANTERN.y - 8, 7, 6, '#ffe2a0');
-  rect(lx - 6, LANTERN.y - 13, 13, 3, '#e8eef8');
-  glow(lx, LANTERN.y - 5, 70, 'rgba(255,214,140,A)', 0.35 + 0.03 * Math.sin(T * 7));
+  // far hills, two forests, the house with chimney smoke and the lantern, each moving at its own depth
+  ctx.fillStyle = '#141a3e'; ctx.beginPath(); ctx.moveTo(0, HOR + 4); for (let x = 0; x <= VW; x += 5) ctx.lineTo(x, 124 + Math.sin((x + par * 12) / 50) * 8 + Math.sin((x + par * 12) / 17) * 2); ctx.lineTo(VW, HOR + 4); ctx.fill();
+  ctx.drawImage(IMG.lesA, snapPx(-40 - par * 20), HOR - 66); additive(() => { ctx.globalAlpha = 0.16; ctx.drawImage(stampGlow('110,130,230'), -100, HOR - 44, 600, 70); });         // mist between the forests
+  ctx.drawImage(IMG.lesB, snapPx(-52 - par * 34), HOR + 4 - 86);
+  const hx = snapPx(-14 - par * 44), hy0 = HOR + 9 - 98, lx = LANTERN.x - par * 62;
+  chimneySmoke(hx + 84, hy0 + 2); drawCottage(hx, hy0);
   // far snowfall
   for (const f of MG.bg) { f.y += f.v * dt; f.x += Math.sin(T + f.y / 30) * 4 * dt; if (f.y > HOR + 20) { f.y = -2; f.x = rand(0, VW); } rect(f.x, f.y, 1, 1, '#b8c4ec'); }
   // snow field: moonlit blue meadow receding to the horizon, warm where the lights fall
-  const sg = ctx.createLinearGradient(0, HOR, 0, SNOW_TOP); sg.addColorStop(0, '#222a4c'); sg.addColorStop(1, '#3e4a78');
-  ctx.fillStyle = sg; ctx.fillRect(0, HOR, VW, VH - HOR);
+  const sg = ctx.createLinearGradient(0, HOR + 6, 0, SNOW_TOP); sg.addColorStop(0, '#2c3664'); sg.addColorStop(1, '#4a5890');
+  ctx.fillStyle = sg; ctx.beginPath(); ctx.moveTo(0, VH); for (let x = 0; x <= VW; x += 4) ctx.lineTo(x, HOR + 6 + Math.sin((x + par * 40) / 37) * 1.6 + Math.sin((x + par * 40) / 11) * 0.5); ctx.lineTo(VW, VH); ctx.fill();
+  additive(() => { for (const w of [18, 76]) for (const q of [1, 0.7]) { const x0 = hx + w, g2 = ctx.createLinearGradient(0, HOR + 8, 0, HOR + 40); g2.addColorStop(0, 'rgba(255,180,96,0.3)'); g2.addColorStop(1, 'rgba(255,180,96,0)'); ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(x0 + 12 - 12 * q, HOR + 8); ctx.lineTo(x0 + 12 + 12 * q, HOR + 8); ctx.lineTo(x0 + 24 + 22 * q, HOR + 40); ctx.lineTo(x0 + 24 - 22 * q, HOR + 40); ctx.fill(); } });      // the windows lie on the snow as slanted patches of light
   for (let k = 0; k < 5; k++) { const y = HOR + 6 + k * 8, ph = k * 40 + par * (10 + k * 8); ctx.fillStyle = `rgba(190,204,240,${0.08 + k * 0.03})`; ctx.beginPath(); ctx.moveTo(0, y + 4); for (let x = 0; x <= VW; x += 8) ctx.lineTo(x, y + Math.sin((x + ph) / (30 + k * 10)) * (1.5 + k * 0.6)); ctx.lineTo(VW, y + 6); ctx.fill(); }   // drifts
-  pool(lx, 174, 120, 18, 'rgba(255,206,130,A)', 0.45); pool(hx + 40, HOR + 6, 80, 8, 'rgba(255,200,110,A)', 0.35);
+  pool(lx, 176, 130, 20, 'rgba(255,196,116,A)', 0.5);
+  ctx.fillStyle = 'rgba(14,16,48,0.45)'; ctx.beginPath(); ctx.ellipse(lx, 174, 12, 2.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(IMG.lucerna, snapPx(lx - 14), 172 - 64);
+  { const fl = 1 + 0.03 * Math.sin(T * 11) * Math.sin(T * 6.1); additive(() => { stamp(stampGlow('255,190,104'), lx, 122, 100 * fl, 0.5); stamp(stampGlow('255,226,160'), lx, 122, 20, 0.7); for (const q of [1, 0.6]) { const g2 = ctx.createLinearGradient(0, 126, 0, 182); g2.addColorStop(0, 'rgba(255,200,120,0.13)'); g2.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(lx - 5, 126); ctx.lineTo(lx + 5, 126); ctx.lineTo(lx + 58 * q, 182); ctx.lineTo(lx - 58 * q, 182); ctx.fill(); } });
+    for (let i = 0; i < 26; i++) { const q = (T * 0.07 * (1 + i % 3 * 0.3) + i * 0.137) % 1, x = lx + Math.sin(i * 7.1) * 12 + Math.sin(i * 7.1) * 34 * q + Math.sin(T + i) * 3, y = 112 + q * 64; ctx.globalAlpha = 0.8 * Math.sin(q * Math.PI); ctx.fillStyle = '#ffe6b0'; ctx.fillRect(x, y, 1, 1); } ctx.globalAlpha = 1; }      // flakes caught in the lantern light
   for (let k = 0; k < 50; k++) { const x = (k * 53 + 17) % VW, y = HOR + 2 + (k * 7) % 42; rect(x, y, 1, 1, Math.sin(T * 3 + k) > 0.7 ? '#ffffff' : '#9aa6d4'); }   // glitter
   // movement: she runs around, knee-deep
   const acc = 520, maxv = 120;
@@ -1544,7 +1596,8 @@ function drawSnow3(dt) {
   }
   // big flakes
   if (!MG.done) { MG.spawn -= dt; if (MG.spawn <= 0) { MG.spawn = rand(0.6, 1.1); MG.flakes.push({ x: rand(40, VW - 40), y: -12, v: rand(15, 24), w: rand(0, 6), s: Math.random() < 0.5 ? 3 : 2, r: rand(0, 3), vr: rand(-1, 1) }); } }
-  const bob = moving ? (Math.floor(T * 8) % 2) : 0;
+  if (moving) MG.walk += dt * Math.abs(MG.vx) / 95;
+  const bob = moving ? Math.abs(Math.sin(MG.walk * 12.5 / 8 * Math.PI * 2)) * 1.4 : 0;
   const mouthY = FEET - 125 + 36 - bob, sx = MG.cx;
   let near = false;
   for (const fl of MG.flakes) {
@@ -1558,22 +1611,20 @@ function drawSnow3(dt) {
   MG.flakes = MG.flakes.filter(fl => !fl.got && fl.y < SNOW_TOP + 2);
   MG.happy -= dt;
   sab.expr = MG.comet && MG.comet.t < 4.2 ? 'prekvapeni' : MG.happy > 0 ? 'smich' : near ? 'prekvapeni' : (MG.done ? 'smich' : 'usmev');
-  const f = moving ? fi(['krokA', 'krokB', 'krokC', 'krokB'][Math.floor(T * 11) % 4]) : fi(faceFrame(sab));
+  const f = moving ? fi('w' + (MG.vx > 0 ? 'r' : 'l') + Math.floor(MG.walk * 12.5) % 8) : fi(faceFrame(sab));
   // the hole she stands in (dark pocket behind her legs)
   ctx.fillStyle = 'rgba(30,36,80,0.7)'; ctx.beginPath(); ctx.ellipse(sx, SNOW_TOP + 1, 17, 5, 0, 0, Math.PI * 2); ctx.fill();
   const iy = FEET - 125 - bob;
-  ctx.drawImage(IMG.sabriela_noc, f * 64, 0, 64, 128, Math.round(sx - 32), iy, 64, 128);
-  // warm rim light on the side facing the lantern, cool moon rim on the other
-  { if (!silC) { silC = document.createElement('canvas'); silC.width = 64; silC.height = 128; }
-    const c = silC.getContext('2d'); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, 64, 128); c.drawImage(IMG.sabriela_noc, f * 64, 0, 64, 128, 0, 0, 64, 128); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#06081a'; c.fillRect(0, 0, 64, 128);
-    ctx.globalAlpha = clamp(Math.abs(sx - lx) / 220, 0.15, 0.45); ctx.drawImage(silC, Math.round(sx - 32), iy); ctx.globalAlpha = 1; }
-  ctx.globalCompositeOperation = 'lighter';
-  ctx.globalAlpha = clamp(1 - Math.abs(sx - lx) / 170, 0, 0.4); ctx.drawImage(IMG.sabriela_noc, f * 64, 0, 64, 128, Math.round(sx - 32 + (lx > sx ? 1 : -1)), iy, 64, 128);
-  ctx.globalAlpha = 0.12; ctx.drawImage(IMG.sabriela_noc, f * 64, 0, 64, 128, Math.round(sx - 32 + 1), iy - 1, 64, 128);
-  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  // the lantern, the windows, the moon and finally the comet all light her; whichever is nearer wins
+  { const C = MG.comet, cHot = C && C.t > 0.8 && C.t < 3.8 ? Math.sin((C.t - 0.8) / 3 * Math.PI) : 0, lit = [{ x: lx, y: 122, r: 150, c: [255, 190, 110], a: 0.75 }, { x: hx + 90, y: 150, r: 110, c: [255, 180, 100], a: 0.4 }, { x: sx, y: 130, r: 200, c: [255, 224, 160], a: 0.8 * cHot }];
+    buildLight([158, 156, 200], lit); const kl = keyLight(sx, lit);
+    const c = litSprite(q => q.drawImage(IMG.sabriela_noc, f * 64, 0, 64, 128, 0, 0, 64, 128), q => { charLight((sx - 32) / 2, iy / 2); q.drawImage(LC.c, 0, 0, 64, 128); },
+      [['L', kl.l > 0.12 ? kl.cl : [150, 176, 255], Math.max(0.3, kl.l * 0.9)], ['R', kl.r > 0.12 ? kl.cr : [150, 176, 255], Math.max(0.3, kl.r * 0.9)]], (r, sd) => r.drawImage(RIMS.sabriela_noc[sd], f * 64, 0, 64, 128, 0, 0, 64, 128));
+    ctx.save(); ctx.translate(snapPx(sx), FEET); ctx.rotate(moving ? Math.sign(MG.vx) * 0.03 : 0); ctx.drawImage(c, -32, iy - FEET, 64, 128); ctx.restore();
+    if (!moving) for (let i = 0; i < 5; i++) { const q = (T * 0.32 + i * 0.05) % 1; if (q < 0.55) { ctx.imageSmoothingEnabled = true; stamp(stampGlow('210,220,250'), sx + 3 + q * 22 + i, mouthY - 1 - q * 9, 3 + q * 9, 0.2 * (1 - q / 0.55)); ctx.imageSmoothingEnabled = false; } } ctx.globalAlpha = 1; }      // her breath in the frost
   // the powder in front of her: she is in it up to the knees, heaped up around her legs
   const surf = x => SNOW_TOP + Math.sin(x / 13 + 1) * 1.5 + Math.sin(x / 31) * 2 - Math.max(0, 8 - Math.abs(x - sx) / 2.4);
-  const fs = ctx.createLinearGradient(0, SNOW_TOP - 8, 0, VH); fs.addColorStop(0, '#7884b4'); fs.addColorStop(0.35, '#4e5a8c'); fs.addColorStop(1, '#1e2448');
+  const fs = ctx.createLinearGradient(0, SNOW_TOP - 8, 0, VH); fs.addColorStop(0, '#8e9cd0'); fs.addColorStop(0.35, '#5a68a4'); fs.addColorStop(1, '#262e62');
   ctx.fillStyle = fs; ctx.beginPath(); ctx.moveTo(0, VH); for (let x = 0; x <= VW; x += 3) ctx.lineTo(x, surf(x)); ctx.lineTo(VW, VH); ctx.fill();
   pool(lx, SNOW_TOP + 8, 110, 14, 'rgba(255,210,140,A)', 0.3);
   for (let x = 0; x <= VW; x += 3) { const y = surf(x); rect(x, y, 3, 1, '#b0bce4'); rect(x, y + 1, 3, 1, '#8894c4'); }
@@ -1592,10 +1643,10 @@ function drawSnow3(dt) {
   for (const fl of MG.flakes) { glow(fl.x, fl.y, 10, 'rgba(200,220,255,A)', 0.25); ctx.fillStyle = '#ffffff'; drawFlake(fl.x, fl.y, fl.s, 1, fl.r); }
   updParticles(dt);
   // near snowfall in front, slightly blurred feel
-  for (const p of MG.fg) { p.y += p.v * dt; p.x += Math.sin(T * 0.8 + p.y / 25) * 10 * dt; if (p.y > VH) { p.y = -4; p.x = rand(0, VW); } ctx.globalAlpha = 0.55; rect(p.x, p.y, 3, 3, '#e8eeff'); ctx.globalAlpha = 1; }
+  ctx.imageSmoothingEnabled = true; MG.fg.forEach((p, i) => { p.y += p.v * (i % 6 ? 1 : 1.8) * dt; p.x += Math.sin(T * 0.8 + p.y / 25) * 10 * dt; if (p.y > VH + 8) { p.y = -8; p.x = rand(0, VW); } if (i % 6) { ctx.globalAlpha = 0.75; ctx.fillStyle = '#e8eeff'; ctx.fillRect(p.x, p.y, 2, 2); } else stamp(stampDisc('190,205,250'), p.x, p.y, 6 + i % 5, 0.3); }); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
   for (let i = 0; i < 6; i++) { const x = ((T * (5 + i * 2) * (i % 2 ? 1 : -1) + i * 140) % (VW + 300) + VW + 300) % (VW + 300) - 150; ctx.fillStyle = `rgba(120,130,180,${0.06 + (i % 3) * 0.02})`; ctx.beginPath(); ctx.ellipse(x, HOR + 4 + i * 7, 120, 6 + i, 0, 0, Math.PI * 2); ctx.fill(); }   // mist
-  const vg = ctx.createRadialGradient(VW / 2, VH / 2, 90, VW / 2, VH / 2, 260); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,8,0.78)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
-  text(`Vločky: ${Math.min(MG.caught, MG.need)} / ${MG.need}`, 10, 26, 11, '#ffe7a0', 'left', true);
+  const vg = ctx.createRadialGradient(VW / 2, VH / 2, 90, VW / 2, VH / 2, 260); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,8,0.42)'); ctx.fillStyle = vg; ctx.fillRect(0, 0, VW, VH);
+  if (!MG.comet) { drawPanel(8, 8, 92, 19, 0.8); for (let i = 0; i < MG.need; i++) { const on = i < MG.caught, x = 17 + i * 6.6; if (on) additive(() => stamp(stampGlow('190,215,255'), x + 0.5, 17.5, 6, 0.7)); rect(x, 15, 1, 5, on ? '#ffffff' : '#5a5480'); rect(x - 2, 17, 5, 1, on ? '#ffffff' : '#5a5480'); } }
   if (MG.comet && MG.comet.t > 2.6) {
     const C = MG.comet, msg = 'Cink cink... Ježíšek!', nch = Math.min(msg.length, Math.floor((C.t - 2.6) * 16));
     ctx.globalCompositeOperation = 'lighter'; glow(VW / 2, 70, 90, 'rgba(255,214,140,A)', 0.18 * Math.min(1, (C.t - 2.6))); ctx.globalCompositeOperation = 'source-over';
@@ -1603,7 +1654,7 @@ function drawSnow3(dt) {
     if (Math.random() < 0.3) particles.push({ x: VW / 2 + rand(-90, 90), y: rand(56, 84), vx: 0, vy: rand(-10, 10), g: 0, life: rand(0.4, 0.9), c: '#ffffff', s: 1 });
     if (C.t > 5.2) { ctx.globalAlpha = Math.min(1, (C.t - 5.2) / 1.1); rect(0, 0, VW, VH, '#fff4dc'); ctx.globalAlpha = 1; }
   }
-  else text('Pobíhej ve sněhu a chytej obří vločky do pusy', VW / 2, 216, 9, '#e8eeff', 'center', true);
+  else if (!MG.done) drawHint('Pobíhej ve sněhu a chytej obří vločky do pusy', 208);
 }
 
 // ---------- the letter + ending ----------
@@ -1620,12 +1671,13 @@ function letterDown(x, y) {
     burst(SEAL.x, SEAL.y, 26, ['#fff3b0', '#d8b0ff', '#ffd27a'], 70, 60);
   } else if (LT.stage === 'pull') LT.drag = y;
   else if (LT.stage === 'seal') LT.hint = 1;
+  else if (LT.stage === 'read' && LT.done) startEnd();
 }
 function letterMove(x, y) { if (LT.stage === 'pull' && LT.drag !== null) { LT.pull = clamp(LT.pull + (LT.drag - y) / 60, 0, 1); LT.drag = y; if (Math.random() < 0.1) paperSound(0.08); } }
 function letterUp() { if (LT.stage === 'pull') { LT.auto = true; LT.drag = null; } }
 function drawParchment(x, y, w, h, fold = 1) {
   rect(x + 2, y + 3, w, h, 'rgba(0,0,0,0.35)');
-  rect(x, y, w, h, '#ecdcb2'); rect(x + 2, y + 2, w - 4, h - 4, '#f3e6c2');
+  rect(x, y, w, h, '#e2cfa0'); rect(x + 2, y + 2, w - 4, h - 4, '#ead9b0');
   const hsh = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
   for (let i = 0; i < 70; i++) rect(x + 3 + hsh(i) * (w - 8), y + 3 + hsh(i + 99) * (h - 6), 1 + (i % 3 === 0 ? 1 : 0), 1, i % 3 ? '#e6d4a4' : '#f8eed2');   // fibres
   for (let i = 0; i < 5; i++) { ctx.globalAlpha = 0.12; ctx.fillStyle = '#c8a870'; ctx.beginPath(); ctx.ellipse(x + hsh(i + 7) * w, y + hsh(i + 17) * h, 6 + hsh(i + 3) * 10, 4 + hsh(i + 5) * 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }   // age stains
@@ -1668,26 +1720,22 @@ function drawBigOwl(x, y, t) {     // ~44x60 px snowy owl on a carved perch: rou
 }
 function drawLetterScene(dt) {
   LT.t += dt; const t = LT.t;
-  // warm dark room behind: blurred tree lights and candle bokeh
-  const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#120c18'); g.addColorStop(1, '#2a1a22'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  for (let i = 0; i < 18; i++) { const x = (i * 71) % VW, y = 20 + (i * 37) % 90, c = ['rgba(255,190,110,A)', 'rgba(190,150,255,A)', 'rgba(255,230,180,A)'][i % 3]; glow(x, y, 10 + (i % 3) * 5, c, 0.18 + 0.08 * Math.sin(t * 1.3 + i)); }
-  rect(0, 176, VW, 48, '#3a2420'); rect(0, 176, VW, 2, '#5a3a2c'); for (let x = 0; x < VW; x += 38) rect(x, 178, 1, 46, '#2e1c18');   // her lap / the sofa table
-  drawSnow(dt, '#ffffff');
+  ctx.fillStyle = '#3a2420'; ctx.fillRect(0, 176, VW, 48); rect(0, 176, VW, 1, '#8a5a40'); rect(0, 177, VW, 1, '#5a3a2c'); for (let y = 184; y < VH; y += 10) rect(0, y, VW, 1, '#2e1c18'); for (let i = 0; i < 40; i++) rect((i * 67) % VW, 179 + (i * 13) % 44, 14 + i % 9, 1, i % 2 ? '#442c26' : '#33201b');      // the table in front of the sofa
   // the owl perched on the left, watching
   drawBigOwl(64, 118, t);
   const e = ENV;
   if (LT.stage === 'arrive') { const k = ease(t / 1.2); ctx.globalAlpha = k; ctx.save(); ctx.translate(0, (1 - k) * -30); drawEnvelope(0, 0); ctx.restore(); ctx.globalAlpha = 1; if (t > 1.2) { LT.stage = 'seal'; LT.t = 0; } return; }
   if (LT.stage === 'seal' || LT.stage === 'crack') { drawEnvelope(LT.stage === 'crack' ? Math.min(1, t / 0.5) : 0, 0);
     if (LT.stage === 'seal') { const p = 0.5 + 0.5 * Math.sin(t * 4); ctx.globalCompositeOperation = 'lighter'; glow(SEAL.x, SEAL.y, 22 + p * 4, 'rgba(255,200,230,A)', 0.25 + p * 0.2); ctx.globalCompositeOperation = 'source-over';
-      if (t > 1.5 || LT.hint) { ctx.globalAlpha = 0.6 + 0.4 * p; text('Zlom pečeť', VW / 2, 206, 11, '#ffe7c0', 'center', true, 'Georgia, serif'); ctx.globalAlpha = 1; } }
+      if (t > 1.5 || LT.hint) { ctx.globalAlpha = 0.6 + 0.4 * p; text('Zlom pečeť', VW / 2, 206, 11, '#ffe7c0', 'center', true, 'Rukopis'); ctx.globalAlpha = 1; } }
     if (LT.stage === 'crack' && t > 0.7) { LT.stage = 'flap'; LT.t = 0; paperSound(0.5); } }
   else if (LT.stage === 'flap') { const k = ease(t / 0.9); drawEnvelope(1, k); if (t > 1.1) { LT.stage = 'pull'; LT.t = 0; LT.pull = 0; LT.auto = false; } }
   else if (LT.stage === 'pull') { if (LT.auto) LT.pull = Math.min(1, LT.pull + dt * 1.6);
     drawEnvelope(1, 1, LT.pull);
-    if (LT.pull < 0.3) { const p = 0.5 + 0.5 * Math.sin(t * 4); ctx.globalAlpha = 0.6 + 0.4 * p; text('Vytáhni dopis', VW / 2, 206, 11, '#ffe7c0', 'center', true, 'Georgia, serif'); ctx.globalAlpha = 1; rect(VW / 2 - 1, 186 - p * 4, 3, 6, '#ffe7c0'); rect(VW / 2 - 3, 186 - p * 4, 7, 2, '#ffe7c0'); }
+    if (LT.pull < 0.3) { const p = 0.5 + 0.5 * Math.sin(t * 4); ctx.globalAlpha = 0.6 + 0.4 * p; text('Vytáhni dopis', VW / 2, 206, 11, '#ffe7c0', 'center', true, 'Rukopis'); ctx.globalAlpha = 1; rect(VW / 2 - 1, 186 - p * 4, 3, 6, '#ffe7c0'); rect(VW / 2 - 3, 186 - p * 4, 7, 2, '#ffe7c0'); }
     if (LT.pull >= 1) { LT.stage = 'unfold'; LT.t = 0; paperSound(0.7); sab.expr = 'placka'; } }
   else if (LT.stage === 'unfold' || LT.stage === 'read') {
-    const k = LT.stage === 'read' ? 1 : ease(t / 1.4), w = 236, hFull = 204, h = Math.round(68 + (hFull - 68) * k), x = (VW - w) / 2, y = Math.round(112 - h / 2);
+    const k = LT.stage === 'read' ? 1 : ease(t / 1.4), w = 236, hFull = 196, h = Math.round(68 + (hFull - 68) * k), x = (VW - w) / 2, y = Math.round((LT.stage === 'read' ? 108 : 112 - 4 * k) - h / 2);
     ctx.globalAlpha = Math.max(0, 1 - k * 2); drawEnvelope(1, 1, 1, true); ctx.globalAlpha = 1;
     drawParchment(x, y, w, h, 1 - k * 0.6);
     if (LT.stage === 'unfold' && t > 1.5) { LT.stage = 'read'; LT.t = 0; burst(VW / 2, 112, 40, ['#fff3b0', '#d8b0ff', '#ffd27a'], 90, 30); bell(); }
@@ -1695,10 +1743,11 @@ function drawLetterScene(dt) {
       // magic ink: each line writes itself in, a golden spark rides the pen
       let shown = Math.floor(t * 28), py = y + 22;
       LETTER.forEach((ln, i) => { const n = Math.max(0, Math.min(ln.length, shown)); shown -= ln.length + 4;
-        if (n > 0) text(ln.slice(0, n), x + 18, py, i === 0 ? 13 : 11, '#3a1e28', 'left', i === 0, 'Georgia, serif');
+        if (n > 0) text(ln.slice(0, n), x + 18, py, i === 0 ? 13 : 11, '#3a1e28', 'left', i === 0, 'Rukopis');
         if (n > 0 && n < ln.length) { ctx.globalCompositeOperation = 'lighter'; glow(x + 18 + n * 5.2, py - 4, 6, 'rgba(255,220,140,A)', 0.8); ctx.globalCompositeOperation = 'source-over'; }
         py += i === 0 ? 20 : 16; });
       ctx.globalAlpha = Math.min(1, Math.max(0, (t - 3) / 1)); drawSeal(x + w - 28, y + h - 22); ctx.globalAlpha = 1;
+      LT.total = LETTER.reduce((n, l) => n + l.length + 4, 0) / 28; LT.done = t > LT.total + 1.2;
       if (Math.random() < 0.06) burst(rand(30, 370), rand(10, 60), 8, ['#ffe680', '#d8b0ff', '#9cc4ff'], 40, 20);
     }
   }
@@ -1721,14 +1770,91 @@ function drawEnvelope(crack, flap, pull = 0, noSeal = false) {
   ctx.fillStyle = '#e2d0a6'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w * 0.42, y + h * 0.56); ctx.lineTo(x, y + h); ctx.fill(); ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w * 0.58, y + h * 0.56); ctx.lineTo(x + w, y + h); ctx.fill();
   rect(x, y, w, 1, edge); rect(x, y + h - 1, w, 1, edge); rect(x, y, 1, h, edge); rect(x + w - 1, y, 1, h, edge);
   // the address, written in ink with a flourish
-  if (!pull) { text('Sabriela', x + w / 2, y + h - 18, 12, '#1f5a3a', 'center', true, 'Georgia, serif'); text('Gauč pod dekou, u stromečku', x + w / 2, y + h - 8, 7, '#1f5a3a', 'center', false, 'Georgia, serif'); }
+  if (!pull) { text('Sabriela', x + w / 2, y + h - 18, 12, '#1f5a3a', 'center', true, 'Rukopis'); text('Gauč pod dekou, u stromečku', x + w / 2, y + h - 8, 7, '#1f5a3a', 'center', false, 'Rukopis'); }
   if (flap <= 0.5) drawFlap();
   if (!noSeal && flap < 0.5 && !pull) drawSeal(SEAL.x, SEAL.y, crack);
 }
+const DUST = Array.from({ length: 34 }, () => ({ x: rand(0, VW), y: rand(0, VH), v: rand(3, 9), w: rand(0, 6), s: rand(1.5, 4) }));
 function drawLetter(dt) {
   fade = Math.min(1, fade + dt * 0.8);
-  pixelPass(() => { drawLetterScene(dt); updParticles(dt); });
+  sparkLit = true; backdrop(96 + Math.sin(T * 0.15) * 4, 14, 190, dt, 1.25);        // the dark room with the tree, far out of focus
+  { const g = ctx.createRadialGradient(VW / 2, 120, 30, VW / 2, 120, 240); g.addColorStop(0, 'rgba(40,18,40,0.25)'); g.addColorStop(1, 'rgba(10,5,18,0.72)'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); }
+  const fl = 0.92 + 0.05 * Math.sin(T * 12) * Math.sin(T * 5) + 0.03 * Math.sin(T * 19);
+  pixelPass(() => { drawLetterScene(dt);
+    ctx.globalCompositeOperation = 'source-atop'; const g = ctx.createRadialGradient(336, 150, 10, 300, 130, 330); g.addColorStop(0, 'rgba(255,170,80,0.10)'); g.addColorStop(0.35, 'rgba(120,50,40,0.10)'); g.addColorStop(1, 'rgba(18,8,38,0.72)'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH); ctx.globalCompositeOperation = 'source-over';      // candle light from the right, only on what is really there
+    updParticles(dt); });
+  { const x = 346, y = 178; rect(x - 6, y + 8, 13, 4, '#a8803a'); rect(x - 6, y + 8, 13, 1, '#f0cc80'); rect(x - 3, y - 14, 7, 22, '#f0dcc0'); rect(x + 2, y - 14, 2, 22, '#c8a888'); rect(x - 3, y - 14, 7, 1, '#fff6e0'); rect(x, y - 16, 1, 2, '#2a1a14');
+    candleFlame(x, y - 15, Math.sin(T * 12) * Math.sin(T * 5) * 1.2, 1.2, fl); additive(() => { ctx.save(); ctx.scale(1, 0.2); stamp(stampGlow('255,170,90'), x, (y + 12) / 0.2, 80, 0.4 * fl); ctx.restore(); }); }
+  additive(() => { for (const d of DUST) { d.y -= d.v * dt; d.x += Math.sin(T * 0.6 + d.w) * 4 * dt; if (d.y < -4) { d.y = VH + 4; d.x = rand(0, VW); } stamp(stampGlow(d.w > 3 ? '255,214,130' : '200,160,255'), d.x, d.y, d.s, 0.5 + 0.4 * Math.sin(T * 1.6 + d.w * 3)); } });       // golden dust instead of snow: we are indoors
+  if (LT.stage === 'read' && LT.done) drawHint('Ťukni, až dočteš', 209, 0.7 + 0.3 * Math.sin(T * 3));
   if (fade < 1) { ctx.globalAlpha = 1 - fade; rect(0, 0, VW, VH, '#000'); ctx.globalAlpha = 1; }
+}
+
+// ---------- the ending: the camera pulls out of the window, and the whole evening stays behind the glass ----------
+const END = { t: 0, comet: 0 };
+const END_BTN = [{ x: 62, w: 128, t: 'Přečíst si dopis znovu' }, { x: 210, w: 128, t: 'Hrát od začátku' }];
+const endSnow = Array.from({ length: 130 }, (_, i) => ({ x: rand(0, VW), y: rand(0, VH), v: rand(8, 34), w: rand(0, 6), k: i % 3 }));
+function startEnd() {
+  scene = 'end'; END.t = 0; END.comet = 0; sparkLit = false; sparkBurn = 1; lampK = 1; treeStar = true; sofa.stage = null; spark.stage = null; OWL.on = false; particles = [];
+  sab.sit = ondra.sit = false; sab.x = sab.tx = 256; ondra.x = ondra.tx = 288; sab.expr = ondra.expr = 'usmev'; bell(0.6); bell(1.4);
+}
+function endDown(x, y) {
+  if (END.t < 9) { END.t = Math.max(END.t, 6); return; }
+  if (y < 200) return;
+  if (x >= END_BTN[0].x && x < END_BTN[0].x + END_BTN[0].w) { scene = 'letter'; fade = 0; LT.stage = 'arrive'; LT.t = 0; LT.pull = 0; LT.crumbs = []; LT.done = false; LT.drag = null; }
+  else if (x >= END_BTN[1].x && x < END_BTN[1].x + END_BTN[1].w) restart();
+}
+function drawEnd(dt) {
+  END.t += dt; const t = END.t, k = ease(t / 6.5), HX = 82, HY = 46, wx = HX + 68, wy = HY + 98, z = 3.7 - 2.7 * k;
+  if (!sab.blink && t > 7) sab.expr = ondra.expr = Math.floor(t / 7) % 3 === 2 ? 'pusa' : 'usmev';
+  // the living room, rendered once more, now small and warm behind the big window
+  { const main = ctx, cam0 = camX; ctx = RB.x; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; camX = 0;
+    try { drawRoomBase(dt); ctx.save(); drawChar(ondra, FLOOR_Y - 3); drawChar(sab, FLOOR_Y); ctx.restore(); } finally { ctx = main; camX = cam0; } }
+  const fx = wx + 50, fy = wy + 30, px = fx + (VW / 2 - fx) * (1 - k), py = fy + (VH / 2 - fy) * (1 - k);
+  ctx.save(); ctx.save(); const zs = 1 + (z - 1) * 0.12; ctx.translate(VW / 2, 60); ctx.scale(zs, zs); ctx.translate(-VW / 2, -60); drawNight(0, 190, 340);
+  END.comet = (t % 17) - 9;                      // now and then the comet passes over the roof once more
+  if (END.comet > 0 && END.comet < 3) { const q = END.comet / 3, cx = -40 + q * 480, cy = 70 - Math.sin(q * 2.6) * 52; additive(() => { for (let i = 0; i < 26; i++) stamp(stampGlow(i % 2 ? '255,206,120' : '130,180,255'), cx - i * 4.4, cy + i * 1.1 * (0.5 - q) * -1.4, 7 * (1 - i / 30), 0.5 * (1 - i / 26)); stamp(stampGlow('255,250,230'), cx, cy, 20, 1); }); }
+  ctx.drawImage(IMG.lesA, -40, 96); ctx.restore();
+  ctx.translate(px, py); ctx.scale(z, z); ctx.translate(-fx, -fy);
+  additive(() => { ctx.globalAlpha = 0.2; ctx.drawImage(stampGlow('110,130,230'), -100, 120, 600, 70); });
+  ctx.drawImage(IMG.lesB, -70, 170 - 86); ctx.drawImage(IMG.lesB, 300, 0, 220, 90, 262, 172 - 88, 220, 90);
+  const g = ctx.createLinearGradient(0, 168, 0, 230); g.addColorStop(0, '#36427a'); g.addColorStop(0.5, '#6476b6'); g.addColorStop(1, '#3a4684'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-60, 300); for (let x = -60; x <= 460; x += 4) ctx.lineTo(x, 172 + Math.sin(x / 41) * 2.4 + Math.sin(x / 13) * 0.6); ctx.lineTo(460, 300); ctx.fill();
+  chimneySmoke(HX + 168, HY + 2, 1.3);
+  ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, 101, 61); ctx.clip(); ctx.imageSmoothingEnabled = true; ctx.drawImage(RB.c, 62, 17, 320, 193, wx, wy, 101, 61); ctx.imageSmoothingEnabled = false;
+  additive(() => { ctx.globalAlpha = 0.10; ctx.fillStyle = '#9ab4ff'; ctx.beginPath(); ctx.moveTo(wx + 12, wy); ctx.lineTo(wx + 26, wy); ctx.lineTo(wx + 2, wy + 61); ctx.lineTo(wx - 12, wy + 61); ctx.fill(); ctx.beginPath(); ctx.moveTo(wx + 31, wy); ctx.lineTo(wx + 35, wy); ctx.lineTo(wx + 11, wy + 61); ctx.lineTo(wx + 7, wy + 61); ctx.fill(); }); ctx.restore();       // the pane catches the sky
+  { const q = ctx.createLinearGradient(0, HY + 104, 0, HY + 130); q.addColorStop(0, '#ffd890'); q.addColorStop(1, '#e8903e'); ctx.fillStyle = q; ctx.fillRect(HX + 34, HY + 104, 17, 27); ctx.fillRect(HX + 110, HY + 54, 17, 17); }
+  ctx.drawImage(IMG.dumV, HX, HY);
+  ctx.fillStyle = '#e8eefc'; for (let i = 0; i < 9; i++) ctx.fillRect(wx + i, wy + 60 - Math.round((8 - i) * 0.6), 1, 1 + Math.round((8 - i) * 0.6)); for (let i = 0; i < 11; i++) ctx.fillRect(wx + 90 + i, wy + 60 - Math.round(i * 0.6), 1, 1 + Math.round(i * 0.6));       // snow blown into the corners of the frame
+  additive(() => {
+    const fl = 1 + 0.02 * Math.sin(T * 9); stamp(stampGlow('255,176,92'), wx + 50, wy + 34, 120 * fl, 0.34); stamp(stampGlow('255,190,110'), HX + 42, HY + 117, 30, 0.4); stamp(stampGlow('255,190,110'), HX + 118, HY + 62, 26, 0.4);
+    for (const q of [1, 0.75]) { const g2 = ctx.createLinearGradient(0, HY + 166, 0, 240); g2.addColorStop(0, 'rgba(255,184,100,0.34)'); g2.addColorStop(1, 'rgba(255,184,100,0)'); ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(wx + 50 - 48 * q, HY + 166); ctx.lineTo(wx + 50 + 48 * q, HY + 166); ctx.lineTo(wx + 50 + 96 * q, 240); ctx.lineTo(wx + 50 - 96 * q, 240); ctx.fill(); }
+    for (let i = 0; i < 29; i++) { const q = i / 28, ex = HX + 6 + q * 224, ey = HY + 92 - (1 - Math.abs(q * 2 - 1)) * 78, a = 0.5 + 0.5 * Math.sin(T * 1.8 + i * 2.3), c = ['255,210,120', '255,130,150', '140,190,255', '190,140,255'][i % 4]; stamp(stampGlow(c), ex, ey + 5, 7, 0.35 + 0.65 * a); stamp(stampGlow('255,255,240'), ex, ey + 5, 2, 0.9); }
+  });
+  // a snowman with a scarf, two pairs of footprints to the door, the lantern
+  { const x = 50, y = 192, E = (dx, dy, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2); ctx.fill(); }; ctx.fillStyle = 'rgba(20,24,70,0.4)'; ctx.beginPath(); ctx.ellipse(x - 6, y + 2, 20, 4, 0, 0, Math.PI * 2); ctx.fill();
+    for (const [dy, r] of [[-9, 12], [-26, 9], [-39, 7]]) { E(0, dy, r, '#8c9ad0'); E(0.8, dy - 0.8, r - 1, '#c4cef0'); E(r * 0.3, dy - r * 0.2, r * 0.62, '#eaf0ff'); }
+    rect(x - 7, y - 34, 14, 3, '#c0303c'); rect(x + 3, y - 32, 3, 9, '#c0303c'); rect(x + 3, y - 24, 3, 1, '#ffd0a0'); rect(x - 6, y - 47, 12, 2, '#1c1830'); rect(x - 4, y - 54, 8, 8, '#1c1830'); rect(x - 4, y - 48, 8, 1, '#c0303c'); rect(x - 2, y - 41, 1, 1, '#14101c'); rect(x + 2, y - 41, 1, 1, '#14101c'); rect(x, y - 39, 5, 1, '#f08a3a'); for (const d of [-28, -24, -12, -8]) rect(x, y + d, 1, 1, '#14101c'); ctx.strokeStyle = '#4a3428'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 8, y - 27); ctx.lineTo(x - 18, y - 36); ctx.moveTo(x + 8, y - 27); ctx.lineTo(x + 18, y - 33); ctx.stroke(); }
+  for (let i = 0; i < 11; i++) for (const d of [0, 9]) { const q = i / 11, x = 276 + q * 34 + d * (0.6 + q * 0.6) + (i % 2) * 2, y = 213 + q * 34; ctx.fillStyle = 'rgba(44,54,116,0.6)'; ctx.fillRect(x, y, 2 + q, 1.4 + q * 0.6); }
+  ctx.fillStyle = 'rgba(14,16,48,0.45)'; ctx.beginPath(); ctx.ellipse(350, 206, 13, 3, 0, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(IMG.lucerna, 336, 142); additive(() => { stamp(stampGlow('255,190,104'), 350, 156, 80, 0.5); stamp(stampGlow('255,226,160'), 350, 156, 18, 0.7); ctx.save(); ctx.scale(1, 0.2); stamp(stampGlow('255,190,110'), 350, 208 / 0.2, 70, 0.4); ctx.restore(); });
+  ctx.restore();
+  ctx.imageSmoothingEnabled = true; for (const p of endSnow) { p.y += p.v * dt; p.x += Math.sin(T * 0.7 + p.w) * 7 * dt; if (p.y > VH + 6) { p.y = -6; p.x = rand(0, VW); } if (p.v > 31) stamp(stampDisc('200,214,255'), p.x, p.y, 6, 0.28); else { ctx.globalAlpha = 0.4 + p.v / 50; ctx.fillStyle = '#eef3ff'; const q = p.v > 22 ? 1.8 : 1; ctx.fillRect(p.x, p.y, q, q); } } ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+  // the wish writes itself across the sky
+  if (t > 6.2) {
+    const g2 = ctx.createLinearGradient(0, 0, 0, 74); g2.addColorStop(0, `rgba(6,6,24,${0.6 * Math.min(1, t - 6.2)})`); g2.addColorStop(1, 'rgba(6,6,24,0)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, VW, 74);
+    const msg = 'Veselé Vánoce, lásko', n = Math.min(msg.length, Math.floor((t - 6.4) * 11)); ctx.font = 'bold 31px Rukopis, cursive'; const w = ctx.measureText(msg).width, x0 = VW / 2 - w / 2, part = ctx.measureText(msg.slice(0, Math.max(0, n))).width;
+    ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(255,190,90,0.9)'; ctx.shadowBlur = 9 * S; ctx.fillStyle = '#fff0c4'; if (n > 0) ctx.fillText(msg.slice(0, n), x0, 29); ctx.restore();
+    if (n > 0 && n < msg.length) { additive(() => stamp(stampGlow('255,236,170'), x0 + part, 21, 14, 1)); if (Math.random() < 0.7) particles.push({ x: x0 + part, y: 21, vx: rand(-14, 14), vy: rand(-8, 16), g: 24, life: rand(0.4, 1), c: '#ffe9a8', s: 1 }); }
+    if (t > 8.6) { ctx.globalAlpha = Math.min(1, t - 8.6); text('Ondra a Sabriela', VW / 2, 34, 12, '#d8c8f4', 'center', true, 'Rukopis'); ctx.globalAlpha = 1; }
+  }
+  if (t > 9.4) { ctx.globalAlpha = Math.min(1, (t - 9.4) * 1.5); const a = ctx.globalAlpha; for (const b of END_BTN) { drawPanel(b.x, 205, b.w, 16, 0.88 * a); ctx.globalAlpha = a; text(b.t, b.x + b.w / 2, 207.5, 9.5, '#ffe9b8', 'center'); } ctx.globalAlpha = 1; }
+  updParticles(dt);
+}
+// a clean copy of every state object, so the evening can start again without reloading the page
+const STATE = { sab, ondra, coat, spark, sofa, OWL, LT, TV, intro }, FRESH = JSON.stringify(STATE);
+function restart() {
+  const f = JSON.parse(FRESH); for (const k in STATE) { for (const q in STATE[k]) delete STATE[k][q]; Object.assign(STATE[k], f[k]); }
+  for (const k in MG) delete MG[k]; ornaments.length = 0; particles = []; paperC = null; treeStar = coatHung = sparkLit = gifts = false; burnMark = null; sparkBurn = sparkT = 0; lampK = 1; step = 0; camX = 0; fade = 0; dialog = null; pendingAction = null;
+  sab.blinkAt = T + 2; ondra.blinkAt = T + 3; scene = 'intro';
 }
 
 // ---------- input ----------
@@ -1740,6 +1866,7 @@ cv.addEventListener('pointerdown', e => {
   if (dialog) { dialogAdvance(); return; }
   if (scene === 'intro') introDown(x, y);
   else if (scene === 'letter') letterDown(x, y);
+  else if (scene === 'end') endDown(x, y);
   else if (scene === 'room') {
     if (coatBusy() || sofa.stage || spark.stage) return;
     const wx = x + camX;
@@ -1769,9 +1896,11 @@ window.addEventListener('keyup', e => { if (scene === 'snow') MG.keys[e.key] = f
 
 // ---------- main loop ----------
 let last = 0;
+const FXA = { intro: 0.3, room: 0.38, tree: 0.38, dinner: 0.42, boats: 0.42, satek: 0.4, tv: 0.5, snow: 0.55, letter: 0.3, end: 0.55 }, FXV = { tv: 0, snow: 0.3, intro: 0.35 };   // how much each scene glows / darkens at the edges
 function frame(ts) {
+  watchSpeed((ts - last) / 1000 || 0);
   const dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts; T += dt;
-  ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; beginFrame();
   if (scene === 'loading') { rect(0, 0, VW, VH, '#0d0b14'); text('Načítám...', VW / 2, VH / 2, 12, '#f3e6c8', 'center'); }
   else if (scene === 'intro') { RECT_SNAP = false; try { drawGift(dt); } finally { RECT_SNAP = true; } }   // pixel-art sprites, but moving smoothly
   else if (scene === 'room') {
@@ -1787,7 +1916,6 @@ function frame(ts) {
     if (!dialog) { if (Math.abs(sab.tx - sab.x) < 1) sab.expr = 'usmev'; ondra.expr = ['placka', 'smich', 'pusa'].includes(ondra.expr) ? 'usmev' : ondra.expr; }
     if (dialog && dialog.close && !dialog.lines[dialog.i].w) drawCloseup(dt); else drawRoom(dt);
     if (arrived && pendingAction && !dialog) { const k = pendingAction; pendingAction = null; interact(k); }
-    updParticles(dt, camX);
   }
   else if (scene === 'tree') drawTreeGame(dt);
   else if (scene === 'dinner') drawDinner(dt);
@@ -1796,16 +1924,20 @@ function frame(ts) {
   else if (scene === 'tv') drawTVScene(dt);
   else if (scene === 'snow') drawSnow3(dt);
   else if (scene === 'letter') drawLetter(dt);
+  else if (scene === 'end') drawEnd(dt);
   if (scene === 'room' && fade > 0) { ctx.globalAlpha = fade; rect(0, 0, VW, VH, '#000'); ctx.globalAlpha = 1; fade = Math.max(0, fade - dt * 1.5); }
-  drawDialog(dt);
+  postFX(FXA[scene] || 0, FXV[scene] ?? 0.4); drawTransition(dt);
+  if (scene === 'dinner' || scene === 'room' || dialog) drawDialog(dt);
   if (scene !== 'loading') text(musicOn ? '♪' : '♪̸', VW - 12, 4, 11, '#e8d8b0', 'center');
   requestAnimationFrame(frame);
 }
-Promise.all([load('room', 'assets/obyvak.png'), load('sabriela', 'assets/sabriela.png'), load('ondra', 'assets/ondra.png'), load('sabriela_noc', 'assets/sabriela_noc.png'), load('kabat', 'assets/kabat.png')])
+Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_venku.png'), load('lampy', 'assets/obyvak_lampy.png'), load('lesA', 'assets/les_daleko.png'), load('lesB', 'assets/les_blizko.png'), load('dum', 'assets/dum.png'), load('dumV', 'assets/dum_velky.png'), load('lucerna', 'assets/lucerna.png'),
+  ...['16px Hra', 'bold 16px Rukopis'].map(f => document.fonts ? document.fonts.load(f, 'aěšř').catch(() => {}) : 0),  load('sabriela', 'assets/sabriela.png'), load('ondra', 'assets/ondra.png'), load('sabriela_noc', 'assets/sabriela_noc.png'), load('kabat', 'assets/kabat.png')])
   .then(() => {
+    ['sabriela', 'ondra', 'sabriela_noc'].forEach(makeRims);
     scene = 'intro';
     const jump = new URLSearchParams(location.search).get('s');   // test shortcut: ?s=tree|dinner|boats|snow|gifts|letter
-    if (jump) { scene = 'room'; ({ tree: startTree, dinner: startDinner, boats: startBoats, snow: startSnow, letter: () => { scene = 'letter'; },
+    if (jump) { scene = 'room'; ({ tree: startTree, dinner: startDinner, boats: startBoats, snow: startSnow, letter: () => { treeStar = true; sparkBurn = 1; scene = 'letter'; }, end: () => { [['violet', 160, 80], ['silverball', 196, 104], ['owl', 172, 122], ['plum', 206, 140], ['sstar', 150, 132], ['moon', 184, 66]].forEach(([k, x, y]) => ornaments.push({ k, x, y })); startEnd(); },
       sofa: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 700; ondra.x = ondra.tx = 660; },
       satek: () => { startSatek(); },
       sparks: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 100; ondra.x = ondra.tx = 150; spark.stage = 'back'; },
