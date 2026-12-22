@@ -1228,7 +1228,7 @@ function treeUp(x, y) {
 
 // ---------- dinner: sitting opposite each other, the camera cuts between them ----------
 function startDinner() { scene = 'dinner'; MG.cam = 'ondra'; say(STORY.dinner, startBoats); }
-const DTOP = 124;     // the far edge of the table
+const DTOP = 120, DIMG = 60;     // the far edge of the table; the top of the picture of the table (assets/stul.png, src/stul.py)
 function drawDinner(dt) {
   const L = dialog ? dialog.lines[dialog.i] : null, was = MG.cam;
   if (L && L.who) MG.cam = L.look ? (L.who === 'ondra' ? 'sabriela' : 'ondra') : L.who;
@@ -1241,66 +1241,34 @@ function drawDinner(dt) {
   const warm = [255, Math.round(176 + 12 * fl), 104], breathe = 1.5 - 1.5 * Math.sin(T * 1.7), slide = (1 - ease(MG.camT / 0.5)) * (his ? 8 : -8);
   bust(ch, fi(faceFrame(ch)), null, his ? 1 : -1, warm, [186, 160, 186], VW / 2 - 78 + (his ? -14 : 14) + slide, 4 + breathe, 156, 173, fl);
   ctx.restore();
-  const y0 = DTOP;
-  pixelPass(() => { ctx.translate(0, y0 - 140); drawDinnerTable(his); ctx.setTransform(1, 0, 0, 1, 0, 0); });
-  const cx = his ? 330 : 70;
-  buildLight([84, 64, 82], [{ x: cx, y: y0 + 12, r: 290, c: [255, 186, 112], a: 0.56 * fl, sy: 0.7 }, { x: his ? 160 : 240, y: y0 + 24, r: 170, c: [255, 206, 156], a: 0.42, sy: 0.7 }]); multiplyLight(y0);
-  for (let i = 0; i < 12; i++) { const k = (T * 0.4 + i / 12) % 1; ctx.globalAlpha = (1 - k) * 0.3 * Math.min(1, k * 6); rect((his ? 160 : 240) - 18 + Math.sin(k * 8 + T) * 4, y0 + 14 - k * 30, 1, 2, '#ffe8d0'); } ctx.globalAlpha = 1;       // steam from the fish, lit by the candle
-  { const fy = y0 - 40, sw = Math.sin(T * 13) * Math.sin(T * 5.3) * 1.2; candleFlame(cx, fy + 9, sw, 1.25, fl);
-    additive(() => { ctx.save(); ctx.scale(1, 0.25); stamp(stampGlow('255,176,90'), cx, (y0 + 6) / 0.25, 90, 0.35 * fl); ctx.restore(); stamp(stampGlow('255,220,150'), his ? 271 : 131, y0 - 22, 7, 0.55 * fl); }); }   // light pools on the cloth, a spark in the wine
-  additive(() => { for (const [x, y, r, c] of his ? [[18, 150, 30, '255,190,110'], [388, 60, 22, '255,214,150']] : [[384, 146, 32, '255,190,110'], [10, 50, 20, '200,170,255']]) stamp(stampDisc(c), x + drift * 3, y, r, 0.12 + 0.03 * Math.sin(T + x)); });      // something out of focus right in front of the lens
+  drawTable(his, fl);
+}
+const DFLAMES = [[313, 99, 1.05], [330, 84, 1.25], [348, 105, 0.95], [292, 140.5, 0.42], [48, 149.5, 0.42]];      // wicks in the picture of the table: x, y, size
+const GLINTS = [[272.5, 86, 0], [257.5, 101, 1.7], [276, 131, 2.6], [122, 143, 3.4], [270, 152, 4.1], [376, 133, 5], [289, 128, 0.8], [52.5, 116, 2.1], [244, 158, 5.6]];      // glass, silver and gold that catch the flames
+let TB = null;
+function drawTable(his, fl) {      // his side as painted, her side mirrored; the light of the candles is multiplied into the picture, so the glasses above the edge get it too
+  if (!TB) { TB = document.createElement('canvas'); TB.width = VW; TB.height = VH - DIMG; TB.x = TB.getContext('2d'); }
+  const x = TB.x, X = v => his ? v : VW - v, h = VH - DIMG, wob = (i, k = 1) => Math.sin(T * 12.4 + i * 2.1) * Math.sin(T * 5.1 + i * 1.3) * k;
+  const table = () => { x.save(); if (!his) { x.translate(VW, 0); x.scale(-1, 1); } x.drawImage(IMG.stul, 0, 0); x.restore(); };
+  buildLight([100, 88, 104], [{ x: X(330) + wob(0, 2), y: 122, r: 300, c: [255, 204, 142], a: 0.60 * fl, sy: 0.75 }, { x: X(160), y: 150, r: 190, c: [255, 210, 164], a: 0.40, sy: 0.7 }, { x: X(48), y: 140, r: 105, c: [255, 186, 128], a: 0.46 * fl, sy: 0.7 }]);
+  x.globalCompositeOperation = 'copy'; x.imageSmoothingEnabled = false; table();
+  x.globalCompositeOperation = 'multiply'; x.imageSmoothingEnabled = true; x.drawImage(LM.c, 0, DIMG / 2, 200, h / 2, 0, 0, VW, h);
+  x.globalCompositeOperation = 'destination-in'; x.imageSmoothingEnabled = false; table();
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(TB, 0, DIMG);
+  additive(() => {
+    ctx.save(); ctx.scale(1, 0.25); stamp(stampGlow('255,176,90'), X(330), 146 / 0.25, 95, 0.26 * fl); stamp(stampGlow('255,130,80'), X(292), 150 / 0.25, 26, 0.34 * fl); stamp(stampGlow('255,130,80'), X(48), 159 / 0.25, 30, 0.38 * fl); ctx.restore();      // pools of light on the cloth
+    for (const [cx, cy, k] of DFLAMES) if (k > 0.5) { ctx.save(); ctx.scale(0.45, 1); stamp(stampGlow('255,190,110'), X(cx) / 0.45, cy + 7, 11, 0.30 * fl); ctx.restore(); }      // wax glowing from inside under each flame
+    stamp(stampGlow('255,90,80'), X(270), 101, 9, 0.30 + 0.12 * fl); });
+  // steam curling up from the fish and the salad: soft threads that bend, thin out and vanish
+  additive(() => { const puff = stampGlow('255,232,210'); for (const [sx, sy, n, s0] of [[146, 146, 3, 0], [186, 143, 2, 2.4], [72, 118, 2, 4.2]]) for (let i = 0; i < n; i++) { const k = (T * 0.13 + i / n + s0) % 1, bx = X(sx + (i - (n - 1) / 2) * 11);
+    for (let j = 0; j < 9; j++) { const u = j / 8, up = k * 24 + u * 18; stamp(puff, bx + Math.sin(up * 0.16 - T * 1.1 + i * 2 + s0) * (0.8 + up * 0.09), sy - up, 2.6 + up * 0.07, 0.13 * Math.sin(Math.PI * k) * Math.sin(Math.PI * (0.1 + u * 0.8))); } } });
+  DFLAMES.forEach(([cx, cy, k], i) => candleFlame(X(cx) - 0.5, cy, wob(i, 1.2 * k), k, k > 0.5 ? fl * 0.62 : fl * 0.8));
+  additive(() => { for (const [gx, gy, p] of GLINTS) { const k = Math.max(0, Math.sin(T * 1.5 + p * 2.3)) ** 10; if (k < 0.03) continue; const q = X(gx); stamp(stampGlow('255,236,200'), q, gy, 5, 0.6 * k); ctx.globalAlpha = k; ctx.fillStyle = '#fff6e0'; ctx.fillRect(q - 3 * k, gy - 0.25, 6 * k, 0.5); ctx.fillRect(q - 0.25, gy - 3 * k, 0.5, 6 * k); ctx.globalAlpha = 1; } });
 }
 function candleFlame(x, y, sway, k = 1, a = 1) {      // y = the wick; a soft halo, an orange body and a pale core that lean together
   additive(() => { stamp(stampGlow('255,166,84'), x + 0.5, y - 5 * k, 62 * k, 0.5 * a); stamp(stampGlow('255,210,130'), x + 0.5, y - 5 * k, 17 * k, 0.8 * a); });
   const body = (w, h, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(x + 0.5 - w, y - h * 0.25); ctx.quadraticCurveTo(x + 0.5 - w * 0.8 + sway * 0.5, y - h * 0.62, x + 0.5 + sway, y - h); ctx.quadraticCurveTo(x + 0.5 + w * 0.9 + sway * 0.5, y - h * 0.6, x + 0.5 + w, y - h * 0.25); ctx.quadraticCurveTo(x + 0.5, y + h * 0.12, x + 0.5 - w, y - h * 0.25); ctx.fill(); };
   body(2.3 * k, 10 * k, '#ff9a34'); body(1.6 * k, 7.6 * k, '#ffcf6a'); body(0.9 * k, 5 * k, '#fff8d8');
-}
-function drawDinnerTable(his) {
-  // tablecloth in perspective, a red runner running towards the other person, the far edge catching candle light
-  const tc = ctx.createLinearGradient(0, 140, 0, VH); tc.addColorStop(0, '#efe4d2'); tc.addColorStop(0.3, '#d9cab2'); tc.addColorStop(1, '#a8957c');
-  ctx.fillStyle = tc; ctx.fillRect(0, 140, VW, VH - 100); rect(0, 140, VW, 1, '#fff6e6');
-  for (const x of [60, 140, 260, 340]) { ctx.fillStyle = 'rgba(120,100,80,0.12)'; ctx.beginPath(); ctx.moveTo(x, 141); ctx.lineTo(x + (x - 200) * 0.6 - 2, VH); ctx.lineTo(x + (x - 200) * 0.6 + 2, VH); ctx.fill(); }   // folds
-  ctx.fillStyle = '#8e1e26'; ctx.beginPath(); ctx.moveTo(176, 140); ctx.lineTo(224, 140); ctx.lineTo(268, VH); ctx.lineTo(132, VH); ctx.fill();
-  ctx.fillStyle = '#d8a84a'; for (let y = 144; y < VH; y += 7) { const k = (y - 140) / 84, l = 176 - 44 * k, r = 224 + 44 * k; rect(l + 3, y, 2, 1, '#d8a84a'); rect(r - 5, y, 2, 1, '#d8a84a'); }
-  // a spruce sprig with a red bauble and a little plate of his gingerbread on the far side
-  const sx = his ? 70 : 318;
-  for (let k = 0; k < 14; k++) rect(sx + k * 3, 140 + Math.sin(k) * 2, 4, 2, k % 2 ? '#2e5a34' : '#3e7444');
-  rect(sx + 18, 136, 6, 6, '#c8302c'); rect(sx + 19, 137, 2, 2, '#ff9a8a');
-  ctx.fillStyle = '#f4eee4'; ctx.beginPath(); ctx.ellipse(his ? 128 : 270, 143, 14, 3, 0, 0, Math.PI * 2); ctx.fill();
-  for (let k = 0; k < 4; k++) { const x = (his ? 120 : 262) + k * 5; rect(x, 139, 4, 4, '#9a5a2c'); rect(x + 1, 140, 1, 1, '#ffffff'); }
-  // candle in a brass holder, with a drip and a living flame
-  const cx = his ? 330 : 70;
-  ctx.fillStyle = 'rgba(60,30,10,0.25)'; ctx.beginPath(); ctx.ellipse(cx + 6, 150, 18, 3, 0, 0, Math.PI * 2); ctx.fill();
-  rect(cx - 7, 144, 15, 4, '#a8803a'); rect(cx - 7, 144, 15, 1, '#e8c070'); rect(cx - 4, 141, 9, 3, '#c89a48');
-  rect(cx - 3, 112, 7, 29, '#f5efe2'); rect(cx + 2, 112, 2, 29, '#e2d8c6'); rect(cx - 3, 113, 2, 6, '#fffaf0'); rect(cx - 4, 112, 2, 4, '#f5efe2');
-  rect(cx, 109, 1, 3, '#3a2a20');
-  // the plate: shadow, rim with a gold line, the light fish with grill marks and dill, lemon, potato salad, a curl of steam
-  const px = his ? 160 : 240;
-  ctx.fillStyle = 'rgba(70,50,30,0.3)'; ctx.beginPath(); ctx.ellipse(px + 4, 167, 64, 15, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f7f3ec'; ctx.beginPath(); ctx.ellipse(px, 162, 62, 15, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#d8b460'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(px, 162, 57, 13, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#e6dfd2'; ctx.beginPath(); ctx.ellipse(px, 163, 46, 9.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(px - 40, 152, 16, 1);
-  ctx.fillStyle = '#f6e8d4'; ctx.beginPath(); ctx.ellipse(px - 18, 160, 20, 6, -0.08, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#e8c49c'; ctx.beginPath(); ctx.ellipse(px - 18, 158, 18, 3, -0.08, 0, Math.PI); ctx.fill();
-  for (let k = 0; k < 4; k++) rect(px - 32 + k * 8, 158 + (k % 2), 5, 1, '#b88a5a');
-  for (let k = 0; k < 7; k++) rect(px - 30 + (k * 5) % 24, 156 + (k * 3) % 6, 1, 1, '#5a9a3a');
-  rect(px - 4, 152, 8, 7, '#f4d84a'); rect(px - 3, 153, 6, 5, '#fff0a0'); rect(px - 1, 153, 1, 5, '#f4d84a'); rect(px - 3, 155, 6, 1, '#f4d84a');
-  ctx.fillStyle = '#efdc98'; ctx.beginPath(); ctx.ellipse(px + 22, 161, 17, 7, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#f8ecb8'; ctx.beginPath(); ctx.ellipse(px + 19, 158, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
-  for (let k = 0; k < 14; k++) rect(px + 8 + (k * 7) % 27, 156 + (k * 5) % 8, 2, 2, ['#e08a3a', '#6aa84a', '#f8f0d0', '#c8a860'][k % 4]);
-  ctx.globalAlpha = 1;
-  // cutlery: fork on a red napkin to the left, knife to the right
-  rect(px - 80, 156, 12, 20, '#b0262e'); rect(px - 80, 156, 12, 2, '#d84a52');
-  rect(px - 75, 160, 2, 14, '#d0d4dc'); for (let k = 0; k < 4; k++) rect(px - 77 + k * 2, 155, 1, 5, '#e4e8ee'); rect(px - 77, 159, 7, 1, '#c0c4cc');
-  rect(px + 70, 153, 2, 22, '#d8dce4'); rect(px + 72, 153, 1, 10, '#f4f6fa');
-  // wine glass: bowl, wine with a surface, the candle reflected in it, stem and foot
-  const gx = his ? 270 : 130;
-  ctx.fillStyle = 'rgba(220,230,245,0.28)'; ctx.beginPath(); ctx.moveTo(gx - 8, 104); ctx.quadraticCurveTo(gx - 9, 124, gx, 127); ctx.quadraticCurveTo(gx + 9, 124, gx + 8, 104); ctx.fill();
-  ctx.fillStyle = '#7a1a2a'; ctx.beginPath(); ctx.moveTo(gx - 8, 115); ctx.quadraticCurveTo(gx - 8, 125, gx, 127); ctx.quadraticCurveTo(gx + 8, 125, gx + 8, 115); ctx.fill();
-  ctx.fillStyle = '#a8344a'; ctx.beginPath(); ctx.ellipse(gx, 115, 8, 1.5, 0, 0, Math.PI * 2); ctx.fill();
-  rect(gx - 6, 106, 1, 14, 'rgba(255,255,255,0.7)'); rect(gx + 4, 117, 2, 2, '#ffd890');
-  rect(gx, 127, 1, 16, '#dfe6f0'); ctx.fillStyle = 'rgba(220,230,245,0.6)'; ctx.beginPath(); ctx.ellipse(gx, 144, 7, 1.6, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 // ---------- minigame 2: walnut-shell boats ----------
@@ -1931,7 +1899,7 @@ function frame(ts) {
   if (scene !== 'loading') text(musicOn ? '♪' : '♪̸', VW - 12, 4, 11, '#e8d8b0', 'center');
   requestAnimationFrame(frame);
 }
-Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_venku.png'), load('lampy', 'assets/obyvak_lampy.png'), load('lesA', 'assets/les_daleko.png'), load('lesB', 'assets/les_blizko.png'), load('dum', 'assets/dum.png'), load('dumV', 'assets/dum_velky.png'), load('lucerna', 'assets/lucerna.png'),
+Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_venku.png'), load('lampy', 'assets/obyvak_lampy.png'), load('lesA', 'assets/les_daleko.png'), load('lesB', 'assets/les_blizko.png'), load('dum', 'assets/dum.png'), load('dumV', 'assets/dum_velky.png'), load('lucerna', 'assets/lucerna.png'), load('stul', 'assets/stul.png'),
   ...['16px Hra', 'bold 16px Rukopis'].map(f => document.fonts ? document.fonts.load(f, 'aěšř').catch(() => {}) : 0),  load('sabriela', 'assets/sabriela.png'), load('ondra', 'assets/ondra.png'), load('sabriela_noc', 'assets/sabriela_noc.png'), load('kabat', 'assets/kabat.png')])
   .then(() => {
     ['sabriela', 'ondra', 'sabriela_noc'].forEach(makeRims);
