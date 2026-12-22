@@ -105,10 +105,9 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 let RECT_SNAP = true;   // false in the intro: everything glides at screen-pixel precision instead of jumping in 3px steps
 function rect(x, y, w, h, c) { ctx.fillStyle = c; if (RECT_SNAP) ctx.fillRect(Math.round(x), Math.round(y), w, h); else ctx.fillRect(x, y, w, h); }
-function text(t, x, y, size = 9, col = '#f3e6c8', align = 'left', bold = false, fam = null) {
-  if (textQueue) { textQueue.push([t, x, y, size, col, align, bold, ctx.globalAlpha, ctx.getTransform(), fam]); return; }
-  const hand = fam === 'Rukopis';
-  ctx.font = hand ? `bold ${size * 1.18}px Rukopis, Georgia, serif` : `${size * 1.2}px Hra, "Trebuchet MS", sans-serif`;
+function text(t, x, y, size = 9, col = '#f3e6c8', align = 'left', bold = false) {
+  if (textQueue) { textQueue.push([t, x, y, size, col, align, bold, ctx.globalAlpha, ctx.getTransform()]); return; }
+  ctx.font = `${size * 1.2}px Hra, "Trebuchet MS", sans-serif`;
   ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'top'; ctx.fillText(t, x, y);
 }
 function wrap(t, maxW, size) {
@@ -327,11 +326,12 @@ function drawCloseup(dt) {
   if (MG.cuWho !== ch.id) { MG.cuWho = ch.id; MG.cuT = 0; } MG.cuT += dt;
   const side = ch === ondra ? 40 : -40, push = ease(MG.cuT / 7), slide = (1 - ease(MG.cuT / 0.5)) * 12 * Math.sign(side);
   ctx.save(); ctx.translate(VW / 2, VH * 0.45); ctx.scale(1 + push * 0.045, 1 + push * 0.045); ctx.translate(-VW / 2, -VH * 0.45);      // a slow push-in on whoever is speaking
-  const w = 168; backdrop(clamp(ch.x - w / 2 + Math.sin(T * 0.21) * 2, 0, ROOM_W - w), 34, w, dt);
+  const w = 168, bx = clamp(ch.x - w / 2 + Math.sin(T * 0.21) * 2, 0, ROOM_W - w); backdrop(bx, 34, w, dt);
   const kl = keyLight(ch.x, lightNow), sd = kl.r >= kl.l ? 1 : -1, col = sd > 0 ? kl.cr : kl.cl, dark = sparkLit;
   ctx.fillStyle = dark ? 'rgba(8,5,18,0.35)' : 'rgba(20,10,24,0.28)'; ctx.fillRect(0, 0, VW, VH);
   const f = fi(faceFrame(ch)), breathe = 1.5 - 1.5 * Math.sin(T * 1.7);
   bust(ch, f, ch === sab && IMG.kabat && ['worn', 'approach'].includes(coat.stage) ? q => q.drawImage(IMG.kabat, 0, 0) : null, sd, col, dark ? [142, 128, 176] : [208, 186, 204], VW / 2 - 84 + side - slide, 14 + breathe, 168, 186);
+  ctx.globalAlpha = 0.34; ctx.imageSmoothingEnabled = false; ctx.drawImage(SMK.c, bx - SMK.ox, 34, w, w * VH / VW, 0, 0, VW, VH); ctx.globalAlpha = 1;      // the smoke drifts past in front of them too
   additive(() => stamp(stampGlow(col.join()), sd > 0 ? VW + 10 : -10, 90, 190, dark ? 0.2 : 0.14));
   ctx.restore();
 }
@@ -490,7 +490,7 @@ function pixelPass(draw) {   // draw a scene at 1 logical pixel = 1 real pixel, 
   try { draw(); } finally { ctx = main; }
   ctx.drawImage(lowC, 0, 0, VW, VH);
   const q = textQueue; textQueue = null;
-  for (const [t, x, y, size, col, align, bold, a, m, fam] of q) { ctx.save(); ctx.setTransform(S * m.a, S * m.b, S * m.c, S * m.d, S * m.e, S * m.f); ctx.globalAlpha = a; text(t, x, y, size, col, align, bold, fam); ctx.restore(); }
+  for (const [t, x, y, size, col, align, bold, a, m] of q) { ctx.save(); ctx.setTransform(S * m.a, S * m.b, S * m.c, S * m.d, S * m.e, S * m.f); ctx.globalAlpha = a; text(t, x, y, size, col, align, bold); ctx.restore(); }
 }
 
 // ---------- the magical intro on the TV: an original pixel castle over a lake at night ----------
@@ -600,8 +600,8 @@ function drawTVScene(dt) {
   const vg = ctx.createRadialGradient(VW / 2, VH / 2, 100, VW / 2, VH / 2, 230); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.5)'); ctx.fillStyle = vg; ctx.fillRect(10, 8, 380, 208);
   ctx.strokeStyle = '#1a1a1e'; ctx.lineWidth = 3; ctx.strokeRect(9, 7, 382, 210);
   if (TV.t > 8.6) { const k = Math.min(1, (TV.t - 8.6) / 1.4), title = 'Kouzelný Štědrý večer';
-    ctx.globalAlpha = k; text(title, VW / 2, 166 + (1 - ease(k)) * 6, 18, '#ffe7a0', 'center', true, 'Rukopis');
-    ctx.globalAlpha = Math.min(1, Math.max(0, (TV.t - 9.6) / 1.2)); text('pro Sabrielu', VW / 2, 188, 11, '#e8d8b0', 'center', false, 'Rukopis'); ctx.globalAlpha = 1;
+    ctx.globalAlpha = k; text(title, VW / 2, 166 + (1 - ease(k)) * 6, 18, '#ffe7a0', 'center', true);
+    ctx.globalAlpha = Math.min(1, Math.max(0, (TV.t - 9.6) / 1.2)); text('pro Sabrielu', VW / 2, 188, 11, '#e8d8b0', 'center', false); ctx.globalAlpha = 1;
     const sx = 100 + ((TV.t - 8.6) / 2.2) * 200; if (sx < 310) { ctx.globalCompositeOperation = 'lighter'; glow(sx, 160, 10, 'rgba(255,240,190,A)', 0.8); ctx.globalCompositeOperation = 'source-over'; if (Math.random() < 0.5) burst(sx, 160 + rand(-6, 6), 2, ['#fff3b0', '#ffd27a'], 20, 20); } }
   updParticles(dt);
   if (TV.t > 13) endTV();
@@ -629,15 +629,41 @@ function drawCoatOn(ch, x, y) {      // over her sprite while she wears it / whi
   if (ch === ondra && coat.stage === 'hang' && coat.t > 0.3) coatHung = true;
 }
 
-// smoke particles: rise with buoyancy, curl in slow eddies, grow and fade
-const smokeP = [];
-let smokeAcc = 0;
-function smokeTick(x, y, dt) {
-  smokeAcc += dt * 16;
-  while (smokeAcc > 1) { smokeAcc--; smokeP.push({ x: x + rand(-0.5, 0.5), y: y - 44, vx: rand(-1.5, 1.5), vy: rand(-12, -8), r: 2.5, life: 0, max: rand(3, 4.6), sd: rand(0, 6) }); }
-  for (const p of smokeP) { p.life += dt; p.vx += Math.sin(T * 0.8 + p.y * 0.09 + p.sd) * 7 * dt; p.vx *= 0.985; p.vy += (-11 - p.vy) * dt * 0.5; p.x += p.vx * dt; p.y += p.vy * dt; p.r += dt * 2.6; }
-  for (let i = smokeP.length - 1; i >= 0; i--) if (smokeP[i].life > smokeP[i].max) smokeP.splice(i, 1);
+// František's smoke: a dozen fine threads rise from the cone, spread under the ceiling and drift through the whole room, half of them towards
+// the tree and half towards the sofa. Every thread is a chain of points carried by a slowly turning, divergence-free wind, so it curls like
+// real smoke; it is painted into a density grid of one cell per game pixel and dithered down to a few shades, so it stays pixel art.
+const SMK = { N: 400, STEP: 0.045, LIFE: 18, W: VW, H: 196, x0: 386, y0: 117, acc: 0, head: 0, n: 0, T: 0, threads: Array.from({ length: 14 }, (_, i) => ({ dir: i % 2 ? 1 : -1, ph: i * 0.085, k: 0.8 + (i % 5) * 0.1 })) };
+for (const t of SMK.threads) { t.x = new Float32Array(SMK.N); t.y = new Float32Array(SMK.N); }
+SMK.d = new Float32Array(SMK.W * SMK.H); SMK.c = document.createElement('canvas'); SMK.c.width = SMK.W; SMK.c.height = SMK.H; SMK.g = SMK.c.getContext('2d'); SMK.img = SMK.g.createImageData(SMK.W, SMK.H); SMK.px = new Uint32Array(SMK.img.data.buffer);
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
+function smokeStep(dt) {
+  SMK.T += dt; SMK.acc += dt; const { N, STEP, x0, y0, threads } = SMK, t = SMK.T;
+  while (SMK.acc >= STEP) { SMK.acc -= STEP; SMK.head = (SMK.head + 1) % N; SMK.n = Math.min(N, SMK.n + 1); threads.forEach((th, i) => { th.x[SMK.head] = x0 + Math.sin(i * 2.4 + t * 3) * 0.7; th.y[SMK.head] = y0; }); }
+  for (const th of threads) for (let j = 0; j < SMK.n; j++) {
+    const q = (SMK.head - j + N) % N, age = j * STEP + SMK.acc, x = th.x[q], y = th.y[q], a = Math.min(1, age / 4), A = 1.2 + 10 * a, p = th.ph * (0.4 + age * 0.35);
+    const s1 = x * 0.041 + t * 0.33 + p, s2 = y * 0.062 - t * 0.27 + p, s3 = x * 0.093 - t * 0.41 + y * 0.055 + p * 1.7;      // wind = curl of (sin s1 sin s2 + 0.4 sin s3)
+    const u = Math.sin(s1) * Math.cos(s2) + 0.35 * Math.cos(s3), v = -Math.cos(s1) * Math.sin(s2) * 0.8 - 0.55 * Math.cos(s3), roof = Math.min(1, Math.max(0, (y - 14) / 46));
+    th.x[q] = x + (u * A + th.dir * (1 + 27 * a * a) * th.k) * dt; th.y[q] = y + (v * A * (0.35 + 0.65 * roof) - (17 * Math.exp(-age * 0.3) + 1.2) * roof + (y < 20 ? 3 : 0) + 0.5 * a) * dt;
+  }
 }
+function smokePaint() {      // rasterize what the camera sees; the picture is reused by the close-ups
+  const { N, STEP, LIFE, W, H, d, threads } = SMK, ox = Math.round(camX); d.fill(0);
+  for (const th of threads) for (let j = 1; j < SMK.n; j++) {
+    const a = (SMK.head - j + 1 + N) % N, b = (SMK.head - j + N) % N, xa = th.x[a] - ox, xb = th.x[b] - ox; if ((xa < -6 && xb < -6) || (xa > W + 6 && xb > W + 6)) continue;
+    const ya = th.y[a], yb = th.y[b], L = Math.hypot(xb - xa, yb - ya); if (L > 16) continue;
+    const age = j * STEP, r = 0.75 + age * 0.17, n = Math.max(1, Math.ceil(L / (r * 0.7))), m = 0.95 * Math.min(1, age * 2) * (1 - age / LIFE) / (0.6 + r * 0.55) * Math.min(1, 1.1 / (0.35 + L)) * Math.max(1, L / n);
+    for (let k = 0; k < n; k++) { const cx = xa + (xb - xa) * k / n, cy = ya + (yb - ya) * k / n;
+      for (let y = Math.max(0, Math.ceil(cy - r)); y <= Math.min(H - 1, cy + r); y++) for (let x = Math.max(0, Math.ceil(cx - r)); x <= Math.min(W - 1, cx + r); x++) { const q = 1 - ((x - cx) ** 2 + (y - cy) ** 2) / (r * r); if (q > 0) d[y * W + x] += m * q * 0.42; } }
+  }
+  const px = SMK.px, w = lampK, R = 176 + 62 * w, G = 172 + 54 * w, B = 214 + 8 * w;
+  for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { const v = d[i]; if (v < 0.03) { px[i] = 0; continue; } const l = Math.min(6, Math.floor((1 - Math.exp(-v * 0.9)) * 6.4 + BAYER[(y & 3) * 4 + ((x + ox) & 3)] * 0.9)); px[i] = l ? (l * 25 << 24) | (B << 16) | (G << 8) | R : 0; }
+  SMK.g.putImageData(SMK.img, 0, 0); SMK.ox = ox;
+}
+function smokeTick(dt) {
+  if (!SMK.n) for (let i = 0; i < 400; i++) smokeStep(0.045);      // it has been burning for a while when she comes in
+  smokeStep(dt); smokePaint();
+}
+const smokeOver = a => { ctx.globalAlpha = a; ctx.imageSmoothingEnabled = false; ctx.drawImage(SMK.c, SMK.ox - camX, 0); ctx.globalAlpha = 1; };      // a thinner layer of it passes in front of people
 
 // ---------- the room comes alive: snow behind the glass, flickering flames, twinkling lights, dust in the lamplight ----------
 const glassSnow = Array.from({ length: 60 }, () => ({ x: rand(0, 420), y: rand(0, 140), v: rand(10, 22), w: rand(0, 6), s: Math.random() < 0.3 ? 2 : 1 }));
@@ -651,7 +677,7 @@ function roomProps() {          // things on the table: painted before the light
       else if (k === 1) { rect(x - 2, y - 1, 2, 2, c); rect(x + 1, y - 1, 2, 2, c); rect(x - 1, y, 3, 2, c); rect(x, y + 2, 1, 1, e); rect(x - 2, y - 1, 1, 1, '#ffffff'); rect(x + 2, y - 1, 1, 1, '#ffffff'); }   // heart
       else { rect(x - 1, y - 2, 3, 5, c); rect(x - 2, y, 5, 2, c); rect(x - 1, y + 3, 1, 1, e); rect(x + 1, y + 3, 1, 1, e); rect(x, y - 1, 1, 1, '#ffffff'); rect(x - 1, y + 1, 3, 1, '#f4d0d8'); } }    // little man
   }
-  { const fx = 386; ctx.fillStyle = '#e8dccb'; ctx.beginPath(); ctx.ellipse(fx, 127.5, 6, 1.7, 0, 0, Math.PI * 2); ctx.fill(); rect(fx - 1, 123, 3, 4, '#3a2a28'); rect(fx, 121, 1, 2, '#3a2a28'); rect(fx + 1, 124, 1, 3, '#5a4440'); }   // františek
+  ctx.fillStyle = 'rgba(30,12,16,0.45)'; ctx.beginPath(); ctx.ellipse(387, 129, 11, 2, 0, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(IMG.frantisek, 376, 112, 20, 18);      // františek on a brass dish (src/frantisek.py)
 }
 function roomGlow(dt) {          // everything that shines by itself, painted over the lit room
   const k = lampK, warm = stampGlow('255,200,120'), candle = stampGlow('255,160,74'), white = stampGlow('255,244,214');
@@ -696,15 +722,9 @@ function roomGlow(dt) {          // everything that shines by itself, painted ov
     ctx.save(); ctx.scale(1, 0.16); stamp(warm, 178, 188 / 0.16, 74, 0.2); stamp(warm, 336, 190 / 0.16, 60, 0.12 * k); stamp(stampGlow(tvShow() ? '110,145,255' : '255,130,60'), 526, 182 / 0.16, 66, tvShow() ? 0.26 : 0.18 * k); stamp(stampGlow('110,140,240'), 62, 184 / 0.16, 60, 0.2); ctx.restore();
   });
   ROOM.flames.forEach(([x, y], i) => { const fl = Math.sin(T * 12 + i * 2.1) * 0.5; ctx.fillStyle = '#ffa63e'; ctx.fillRect(x - 0.5 + fl * 0.4, y - 1.5, 2, 3.5); ctx.fillStyle = '#fff6cc'; ctx.fillRect(x + fl * 0.3, y - 0.5 + fl * 0.3, 1, 2); });
-  // the smoking František: an ember, two twisting wisps, then soft puffs that catch the light of the lamp
-  { const fx = 386; rect(fx, 121, 1, 1, Math.sin(T * 5) > 0 ? '#ff8a3a' : '#d85a2a'); additive(() => stamp(candle, fx, 121, 6, 0.6 + 0.3 * Math.sin(T * 4)));
-    smokeTick(386, 120, dt); const sm = stampGlow('226,220,236'); ctx.imageSmoothingEnabled = true;
-    for (const p of smokeP) stamp(sm, p.x, p.y, p.r * 1.5, 0.34 * (0.35 + 0.65 * k) * (1 - p.life / p.max) * Math.min(1, p.life * 2.5));
-    ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
-    for (const sd of [0, 2.1]) for (let i = 1; i < 34; i++) {
-      const w = j => fx + 0.5 + Math.sin(j * 0.32 - T * 2.4 + sd) * (j * 0.13) + Math.sin(j * 0.11 + T * 0.7) * j * 0.08;
-      ctx.strokeStyle = `rgba(232,228,240,${0.5 * (0.35 + 0.65 * k) * (1 - i / 34)})`; ctx.lineWidth = 0.8 + i * 0.03; ctx.beginPath(); ctx.moveTo(w(i - 1), 120 - (i - 1) * 1.4); ctx.lineTo(w(i), 120 - i * 1.4); ctx.stroke();
-    } }
+  // the smoking František: a breathing ember and its smoke
+  { const fx = 386, e = 0.6 + 0.25 * Math.sin(T * 2.1) + 0.15 * Math.sin(T * 5.3); ctx.globalAlpha = e; rect(fx - 1.5, 117.5, 3, 0.5, '#ffb04a'); rect(fx - 1, 118, 2, 0.5, '#fff0b0'); ctx.globalAlpha = 1; additive(() => { stamp(candle, fx, 118, 15, 0.5 * e); stamp(warm, fx, 118, 5, 0.7 * e); });
+    smokeTick(dt); ctx.globalAlpha = 0.45 + 0.35 * k; ctx.drawImage(SMK.c, SMK.ox, 0); ctx.globalAlpha = 1; }
   for (const m of motes) {          // dust drifting in the lamplight
     const [lx, ly, h, w] = [[336, 96, 50, 30], [599, 66, 100, 45], [690, 134, 40, 22]][m.L];
     m.y += m.v * dt; if (m.y > 1) { m.y = 0; m.x = rand(-1, 1); }
@@ -737,7 +757,7 @@ function drawRoom(dt) {
   ctx.save(); ctx.translate(-camX, 0);
   drawChar(ondra, FLOOR_Y - 3); drawChar(sab, FLOOR_Y);          // Ondra a step behind
   owlTick(dt); drawOwlRoom(0); updParticles(dt);
-  ctx.restore();
+  ctx.restore(); smokeOver(0.4);
   roomForeground();
   const sp = SPOTS[activeSpot()];
   if (sp && !dialog && scene === 'room' && !sofa.stage && !spark.stage && !coatBusy()) {      // where to go next: a floating golden marker
@@ -760,6 +780,10 @@ const STORY = {
     D('sabriela', 'Děkuju, lásko. Tady to ale krásně voní...', 'usmev'),
     D('ondra', 'To jsou moje perníčky. Peču je každý rok a pak je celé večery zdobím.', 'smich'),
     D('ondra', 'A pro svoje nejdůležitější lidi dělám vždycky unikátní kolekci. Tahle je jenom tvoje.', 'usmev'),
+    D('sabriela', 'Já vím, lásko. Já o nich vím úplně všechno.', 'usmev'),
+    D('ondra', 'Jak to, že všechno?', 'prekvapeni'),
+    D('sabriela', 'Protože už mám dva unikátní schované.', 'smich'),
+    D('ondra', 'No jasně. Tak to budeš mít brzo celou sbírku.', 'smich'),
     D('sabriela', 'Ty jsi neskutečný...', 'pusa'),
     Object.assign(D('sabriela', 'A ještě tu voní... františek?', 'prekvapeni'), { w: 1 }),
     D('ondra', 'Samozřejmě. Bez františka by to nebyly Vánoce.', 'smich'),
@@ -814,7 +838,7 @@ const STORY = {
   ],
   satekIntro: [
     D('ondra', 'Ještě než si sedneme, lásko. Chci navázat na jednu taťkovu tradici.', 'neutral'),
-    D('ondra', 'U nás na Jablunkovsku se na Štědrý večer dával do šátku chleba, brambora a penízek.', 'usmev'),
+    D('ondra', 'U nich na Jablunkovsku se na Štědrý večer dával do šátku chleba, brambora a penízek.', 'usmev'),
     D('sabriela', 'A proč?', 'prekvapeni'),
     D('ondra', 'Aby chleba, úrody a peněz bylo celý rok dost. Taťka to tak dělá každé Vánoce a já v tom chci pokračovat. S tebou.', 'usmev'),
     D('ondra', 'Pomůžeš mi? Přidáme i jablko a ořechy, pro zdraví.', 'usmev'),
@@ -843,14 +867,14 @@ const STORY = {
   ],
 };
 const LETTER = [      // [text, size, step to the next line, pause before it in seconds, letters per second]
-  ['Mělo by tady být nějaké velké', 12, 15, 0.6, 24],
-  ['emoční potvrzení.', 12, 22, 0, 24],
-  ['Ale, Sabrielo,', 12, 15, 1.6, 18],
-  ['podle mě jsi těmito pár minutami,', 12, 15, 0.5, 24],
-  ['které jsi se mnou zažila aspoň na dálku,', 12, 15, 0, 24],
-  ['zažila všechno, co jsem ti chtěl říct,', 12, 15, 0.3, 24],
-  ['a všechno to, co jsi chtěla číst.', 12, 22, 0.2, 24],
-  ['Takže jen:', 12, 15, 1.6, 14],
+  ['Mělo by tady být nějaké velké', 11.5, 15, 0.6, 24],
+  ['emoční potvrzení.', 11.5, 22, 0, 24],
+  ['Ale, Sabrielo,', 11.5, 15, 1.6, 18],
+  ['podle mě jsi těmito pár minutami,', 11.5, 15, 0.5, 24],
+  ['které jsi se mnou zažila aspoň na dálku,', 11.5, 15, 0, 24],
+  ['zažila všechno, co jsem ti chtěl říct,', 11.5, 15, 0.3, 24],
+  ['a všechno to, co jsi chtěla číst.', 11.5, 22, 0.2, 24],
+  ['Takže jen:', 11.5, 15, 1.6, 14],
   ['Děkuji za to, že jsi.', 19, 22, 1.2, 9],
   ['Ondra', 13, 0, 1.4, 9],
 ];
@@ -885,7 +909,7 @@ function drawProlog(dt) {
   });
   ctx.fillStyle = '#ffffff'; for (const f of FLAKES) { const y = (f.y + PRO.clock * 26 * f.z) % (VH + 8) - 4, x = f.x + Math.sin(PRO.clock * 0.9 + f.w) * 7 * f.z; ctx.globalAlpha = 0.25 + 0.35 * Math.min(1, f.z); ctx.fillRect(x, y, f.z, f.z); } ctx.globalAlpha = 1;      // on the second page the snow hangs still in the air
   const lines = PROLOG[PRO.page], y0 = 74 - lines.length * 11, gone = PRO.out ? Math.min(1, PRO.out) : 0;
-  lines.forEach((l, i) => { const a = clamp((PRO.t - 0.5 - i * 1.3) / 1.2, 0, 1) * (1 - gone); if (a <= 0) return; const yy = y0 + i * 23 + (1 - ease(a)) * 3; ctx.globalAlpha = a * 0.6; text(l, VW / 2 + 0.7, yy + 0.9, 17, '#05030c', 'center', true, 'Rukopis'); ctx.globalAlpha = a; text(l, VW / 2, yy, 17, '#fff0d4', 'center', true, 'Rukopis'); }); ctx.globalAlpha = 1;
+  lines.forEach((l, i) => { const a = clamp((PRO.t - 0.5 - i * 1.3) / 1.2, 0, 1) * (1 - gone); if (a <= 0) return; const yy = y0 + i * 23 + (1 - ease(a)) * 3; ctx.globalAlpha = a * 0.6; text(l, VW / 2 + 1.5, yy + 1.5, 18.75, '#05030c', 'center', true); ctx.globalAlpha = a; text(l, VW / 2, yy, 18.75, '#fff0d4', 'center', true); }); ctx.globalAlpha = 1;
   if (!gone && PRO.t > proLen(PRO.page) + 1) drawHint('Ťukni', 208, (0.45 + 0.25 * Math.sin(T * 2.4)) * Math.min(1, PRO.t - proLen(PRO.page) - 1));
 }
 
@@ -1104,7 +1128,7 @@ function drawGift(dt) {
     intro.title = Math.min(1, intro.title + dt * 1.8);
     const k = intro.title, sc = 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.12;
     ctx.save(); ctx.translate(VW / 2, 62); ctx.scale(sc, sc); ctx.globalAlpha = k;
-    ctx.font = 'bold 34px Rukopis, cursive'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(58,14,40,0.92)'; ctx.lineWidth = 6; ctx.strokeText('Štědrý večer s Ondrou', 0.6, 0); ctx.shadowColor = 'rgba(255,170,70,0.9)'; ctx.shadowBlur = 9 * S; ctx.fillStyle = '#fff0c4'; ctx.fillText('Štědrý večer s Ondrou', 0, -1); ctx.shadowBlur = 0; ctx.textAlign = 'left';
+    ctx.font = '37.5px Hra, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(58,14,40,0.92)'; ctx.lineWidth = 6; ctx.strokeText('Štědrý večer s Ondrou', 0.6, 0); ctx.shadowColor = 'rgba(255,170,70,0.9)'; ctx.shadowBlur = 9 * S; ctx.fillStyle = '#fff0c4'; ctx.fillText('Štědrý večer s Ondrou', 0, -1); ctx.shadowBlur = 0; ctx.textAlign = 'left';
     ctx.restore(); ctx.globalAlpha = 1;
     if (k >= 1) drawHint('Ťukni a pojď dál', 209, 0.7 + 0.3 * Math.sin(T * 3), VW / 2 + 30);
   }
@@ -1206,7 +1230,7 @@ function drawTreeGame(dt) {
   drawRoomBase(dt);
   MG.happy -= dt; const watching = MG.drag && !MG.done;
   sab.expr = MG.done || MG.happy > 0 ? 'smich' : watching ? 'prekvapeni' : 'usmev'; ondra.expr = MG.done ? 'smich' : 'usmev';
-  ctx.save(); ctx.translate(-camX, 0); drawChar(ondra, FLOOR_Y - 3); drawChar(sab, FLOOR_Y); updParticles(dt); ctx.restore();
+  ctx.save(); ctx.translate(-camX, 0); drawChar(ondra, FLOOR_Y - 3); drawChar(sab, FLOOR_Y); updParticles(dt); ctx.restore(); smokeOver(0.4);
   const left = MG.tray.filter(o => !o.placed).length, B = BOXC;
   drawPanel(B.x, B.y, 104, 144); text('Krabice s ozdobami', B.x + 52, B.y + 4, 8.5, '#ffe9b8', 'center');
   for (let i = 0; i < 12; i++) {                 // velvet compartments
@@ -1715,12 +1739,12 @@ function drawLetterScene(dt) {
   if (LT.stage === 'arrive') { const k = ease(t / 1.2); ctx.globalAlpha = k; ctx.save(); ctx.translate(0, (1 - k) * -30); drawEnvelope(0, 0); ctx.restore(); ctx.globalAlpha = 1; if (t > 1.2) { LT.stage = 'seal'; LT.t = 0; } return; }
   if (LT.stage === 'seal' || LT.stage === 'crack') { drawEnvelope(LT.stage === 'crack' ? Math.min(1, t / 0.5) : 0, 0);
     if (LT.stage === 'seal') { const p = 0.5 + 0.5 * Math.sin(t * 4); ctx.globalCompositeOperation = 'lighter'; glow(SEAL.x, SEAL.y, 22 + p * 4, 'rgba(255,200,230,A)', 0.25 + p * 0.2); ctx.globalCompositeOperation = 'source-over';
-      if (t > 1.5 || LT.hint) { ctx.globalAlpha = 0.6 + 0.4 * p; text('Zlom pečeť', VW / 2, 206, 11, '#ffe7c0', 'center', true, 'Rukopis'); ctx.globalAlpha = 1; } }
+      if (t > 1.5 || LT.hint) { ctx.globalAlpha = 0.6 + 0.4 * p; text('Zlom pečeť', VW / 2, 206, 11, '#ffe7c0', 'center', true); ctx.globalAlpha = 1; } }
     if (LT.stage === 'crack' && t > 0.7) { LT.stage = 'flap'; LT.t = 0; paperSound(0.5); } }
   else if (LT.stage === 'flap') { const k = ease(t / 0.9); drawEnvelope(1, k); if (t > 1.1) { LT.stage = 'pull'; LT.t = 0; LT.pull = 0; LT.auto = false; } }
   else if (LT.stage === 'pull') { if (LT.auto) LT.pull = Math.min(1, LT.pull + dt * 1.6);
     drawEnvelope(1, 1, LT.pull);
-    if (LT.pull < 0.3) { const p = 0.5 + 0.5 * Math.sin(t * 4); ctx.globalAlpha = 0.6 + 0.4 * p; text('Vytáhni dopis', VW / 2, 206, 11, '#ffe7c0', 'center', true, 'Rukopis'); ctx.globalAlpha = 1; rect(VW / 2 - 1, 186 - p * 4, 3, 6, '#ffe7c0'); rect(VW / 2 - 3, 186 - p * 4, 7, 2, '#ffe7c0'); }
+    if (LT.pull < 0.3) { const p = 0.5 + 0.5 * Math.sin(t * 4); ctx.globalAlpha = 0.6 + 0.4 * p; text('Vytáhni dopis', VW / 2, 206, 11, '#ffe7c0', 'center', true); ctx.globalAlpha = 1; rect(VW / 2 - 1, 186 - p * 4, 3, 6, '#ffe7c0'); rect(VW / 2 - 3, 186 - p * 4, 7, 2, '#ffe7c0'); }
     if (LT.pull >= 1) { LT.stage = 'unfold'; LT.t = 0; paperSound(0.7); sab.expr = 'placka'; } }
   else if (LT.stage === 'unfold' || LT.stage === 'read') {
     const k = LT.stage === 'read' ? 1 : ease(t / 1.4), w = 236, hFull = 196, h = Math.round(68 + (hFull - 68) * k), x = (VW - w) / 2, y = Math.round((LT.stage === 'read' ? 108 : 112 - 4 * k) - h / 2);
@@ -1732,8 +1756,8 @@ function drawLetterScene(dt) {
       let py = y + 16; const thanks = LETTER[8].at;
       if (t > thanks) additive(() => { ctx.save(); ctx.scale(1, 0.3); stamp(stampGlow('255,196,110'), x + 84, (y + 153) / 0.3, 95, 0.22 * Math.min(1, (t - thanks) / 2) * (0.85 + 0.15 * Math.sin(T * 2))); ctx.restore(); });      // the paper warms up under the last sentence
       for (const [ln, size, dy, , cps, at = 0] of LETTER.map(l => [...l, l.at])) { const n = clamp(Math.floor((t - at) * cps), 0, ln.length);
-        if (n > 0) text(ln.slice(0, n), x + 18, py, size, '#3a1e28', 'left', true, 'Rukopis');
-        if (n > 0 && n < ln.length) { ctx.font = `bold ${size * 1.18}px Rukopis, Georgia, serif`; glow(x + 18 + ctx.measureText(ln.slice(0, n)).width, py + size * 0.6, 6, 'rgba(255,220,140,A)', 0.8); }
+        if (n > 0) text(ln.slice(0, n), x + 17, py, size, '#3a1e28', 'left', true);
+        if (n > 0 && n < ln.length) { ctx.font = `${size * 1.2}px Hra, sans-serif`; glow(x + 17 + ctx.measureText(ln.slice(0, n)).width, py + size * 0.6, 6, 'rgba(255,220,140,A)', 0.8); }
         py += dy; }
       ctx.globalAlpha = Math.min(1, Math.max(0, (t - 3) / 1)); drawSeal(x + w - 28, y + h - 22); ctx.globalAlpha = 1;
       LT.done = t > LETTER.end + 2.5;
@@ -1759,7 +1783,7 @@ function drawEnvelope(crack, flap, pull = 0, noSeal = false) {
   ctx.fillStyle = '#e2d0a6'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w * 0.42, y + h * 0.56); ctx.lineTo(x, y + h); ctx.fill(); ctx.beginPath(); ctx.moveTo(x + w, y); ctx.lineTo(x + w * 0.58, y + h * 0.56); ctx.lineTo(x + w, y + h); ctx.fill();
   rect(x, y, w, 1, edge); rect(x, y + h - 1, w, 1, edge); rect(x, y, 1, h, edge); rect(x + w - 1, y, 1, h, edge);
   // the address, written in ink with a flourish
-  if (!pull) { text('Sabriela', x + w / 2, y + h - 18, 12, '#1f5a3a', 'center', true, 'Rukopis'); text('Gauč pod dekou, u stromečku', x + w / 2, y + h - 8, 7, '#1f5a3a', 'center', false, 'Rukopis'); }
+  if (!pull) { text('Sabriela', x + w / 2, y + h - 23, 12.5, '#1f5a3a', 'center', true); text('Gauč pod dekou, u stromečku', x + w / 2, y + h - 9.5, 6.25, '#1f5a3a', 'center', false); }
   if (flap <= 0.5) drawFlap();
   if (!noSeal && flap < 0.5 && !pull) drawSeal(SEAL.x, SEAL.y, crack);
 }
@@ -1830,10 +1854,10 @@ function drawEnd(dt) {
   // the wish writes itself across the sky
   if (t > 6.2) {
     const g2 = ctx.createLinearGradient(0, 0, 0, 74); g2.addColorStop(0, `rgba(6,6,24,${0.6 * Math.min(1, t - 6.2)})`); g2.addColorStop(1, 'rgba(6,6,24,0)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, VW, 74);
-    const msg = 'Veselé Vánoce, lásko', n = Math.min(msg.length, Math.floor((t - 6.4) * 11)); ctx.font = 'bold 31px Rukopis, cursive'; const w = ctx.measureText(msg).width, x0 = VW / 2 - w / 2, part = ctx.measureText(msg.slice(0, Math.max(0, n))).width;
+    const msg = 'Veselé Vánoce, lásko', n = Math.min(msg.length, Math.floor((t - 6.4) * 11)); ctx.font = '30px Hra, sans-serif'; const w = ctx.measureText(msg).width, x0 = VW / 2 - w / 2, part = ctx.measureText(msg.slice(0, Math.max(0, n))).width;
     ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.shadowColor = 'rgba(255,190,90,0.9)'; ctx.shadowBlur = 9 * S; ctx.fillStyle = '#fff0c4'; if (n > 0) ctx.fillText(msg.slice(0, n), x0, 29); ctx.restore();
     if (n > 0 && n < msg.length) { additive(() => stamp(stampGlow('255,236,170'), x0 + part, 21, 14, 1)); if (Math.random() < 0.7) particles.push({ x: x0 + part, y: 21, vx: rand(-14, 14), vy: rand(-8, 16), g: 24, life: rand(0.4, 1), c: '#ffe9a8', s: 1 }); }
-    if (t > 8.6) { ctx.globalAlpha = Math.min(1, t - 8.6); text('Ondra a Sabriela', VW / 2, 34, 12, '#d8c8f4', 'center', true, 'Rukopis'); ctx.globalAlpha = 1; }
+    if (t > 8.6) { ctx.globalAlpha = Math.min(1, t - 8.6); text('Ondra a Sabriela', VW / 2, 35, 10, '#d8c8f4', 'center', true); ctx.globalAlpha = 1; }
   }
   if (t > 9.4) { ctx.globalAlpha = Math.min(1, (t - 9.4) * 1.5); const a = ctx.globalAlpha; for (const b of END_BTN) { drawPanel(b.x, 205, b.w, 16, 0.88 * a); ctx.globalAlpha = a; text(b.t, b.x + b.w / 2, 207.5, 9.5, '#ffe9b8', 'center'); } ctx.globalAlpha = 1; }
   updParticles(dt);
@@ -1923,8 +1947,8 @@ function frame(ts) {
   if (scene !== 'loading') text(musicOn ? '♪' : '♪̸', VW - 12, 4, 11, '#e8d8b0', 'center');
   requestAnimationFrame(frame);
 }
-Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_venku.png'), load('lampy', 'assets/obyvak_lampy.png'), load('lesA', 'assets/les_daleko.png'), load('lesB', 'assets/les_blizko.png'), load('dum', 'assets/dum.png'), load('dumV', 'assets/dum_velky.png'), load('lucerna', 'assets/lucerna.png'), load('stul', 'assets/stul.png'), load('ozdoby', 'assets/ozdoby.png'),
-  ...['16px Hra', 'bold 16px Rukopis'].map(f => document.fonts ? document.fonts.load(f, 'aěšř').catch(() => {}) : 0),  load('sabriela', 'assets/sabriela.png'), load('ondra', 'assets/ondra.png'), load('sabriela_noc', 'assets/sabriela_noc.png'), load('kabat', 'assets/kabat.png')])
+Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_venku.png'), load('lampy', 'assets/obyvak_lampy.png'), load('lesA', 'assets/les_daleko.png'), load('lesB', 'assets/les_blizko.png'), load('dum', 'assets/dum.png'), load('dumV', 'assets/dum_velky.png'), load('lucerna', 'assets/lucerna.png'), load('stul', 'assets/stul.png'), load('ozdoby', 'assets/ozdoby.png'), load('frantisek', 'assets/frantisek.png'),
+  ...['16px Hra'].map(f => document.fonts ? document.fonts.load(f, 'aěšř').catch(() => {}) : 0),  load('sabriela', 'assets/sabriela.png'), load('ondra', 'assets/ondra.png'), load('sabriela_noc', 'assets/sabriela_noc.png'), load('kabat', 'assets/kabat.png')])
   .then(() => {
     ['sabriela', 'ondra', 'sabriela_noc'].forEach(makeRims);
     scene = 'prolog';
