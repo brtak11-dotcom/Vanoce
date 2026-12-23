@@ -23,6 +23,7 @@ for name, m, outfit, hold, tint in (('sabriela', sab, 'hlavni', sab_hold, E.TINT
     m.POSES['drzi'] = hold
     old = Image.open(f'assets/{name}.png').convert('RGBA').crop((0, 0, 33 * 64, 128))
     extra = [m.build(outfit, 'usmev', f'w{d}{k}', tint=tint) for d in 'rl' for k in range(8)] + [m.build(outfit, e, 'drzi', tint=tint) for e in ('usmev', 'pusa', 'smich')]
+    m.CLOSED = True; extra.append(m.build(outfit, 'usmev', 'drzi', tint=tint)); m.CLOSED = False      # a blink while they hold hands
     sheet = Image.new('RGBA', ((33 + len(extra)) * 64, 128), (0, 0, 0, 0)); sheet.paste(old, (0, 0))
     for i, im in enumerate(extra): sheet.paste(im, ((33 + i) * 64, 0))
     sheet.save(f'assets/{name}.png')

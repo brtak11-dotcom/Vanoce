@@ -30,7 +30,7 @@ const IMG = {};
 function load(name, src) { return new Promise(r => { const i = new Image(); i.onload = () => { IMG[name] = i; r(); }; i.src = src; }); }
 const EXPR = ['usmev', 'smich', 'neutral', 'prekvapeni', 'pusa', 'smutek', 'placka', 'zamracena', 'vztek'];
 const FR = [...EXPR.map(e => 'stoji_' + e), ...EXPR.flatMap(e => ['blink_' + e, 'talk_' + e]), 'krokA', 'krokB', 'krokC', 'mava', 'ukazuje', 'zada',
-  ...['r', 'l'].flatMap(d => [0, 1, 2, 3, 4, 5, 6, 7].map(k => 'w' + d + k)), 'drzi_usmev', 'drzi_pusa', 'drzi_smich'];
+  ...['r', 'l'].flatMap(d => [0, 1, 2, 3, 4, 5, 6, 7].map(k => 'w' + d + k)), 'drzi_usmev', 'drzi_pusa', 'drzi_smich', 'drzi_mrk'];
 const fi = k => FR.indexOf(k);
 
 // ---------- fallback music, only when the recorded one (assets/hudba.js) cannot load: soft synth piano, "God Rest Ye Merry, Gentlemen" (traditional), slow, with gentle left-hand arpeggios ----------
@@ -57,7 +57,7 @@ function piano(freq, t, vol, len) {
 }
 // The music: a carol in my own arrangement (src/hudba.py), two loops of the same length - a real piano and a "magical" orchestra
 // (celesta, harp, strings, choir, horn) - running together; every scene mixes them its own way.
-const MUSIC_VOL = 0.55, MIX = { prolog: [0.85, 0.45], ticho: [0.32, 0], thanks: [1, 1.25], intro: [0.95, 0.30], room: [1, 0.30], tree: [1, 0.45], satek: [1, 0.30], dinner: [1, 0.22], boats: [0.9, 0.55], snow: [0.7, 0.75], comet: [0.5, 1.3], sparks: [0.7, 0.9], tv: [0.5, 1.35], letter: [0.8, 0.9], end: [0.85, 1.1] };
+const MUSIC_VOL = 0.55, MIX = { prolog: [0.85, 0.45], ticho: [0.32, 0], thanks: [1, 1.25], intro: [0.95, 0.30], room: [1, 0.30], tree: [1, 0.45], satek: [1, 0.30], dinner: [1, 0.22], boats: [0.9, 0.55], snow: [0.7, 0.75], comet: [0.5, 1.3], dark: [0.16, 0.1], sparks: [0.7, 0.9], tv: [0.5, 1.35], letter: [0.8, 0.9], end: [0.85, 1.1] };
 let stems = null, musicFail = false;
 { const s = document.createElement('script'); s.async = true; s.src = 'assets/hudba.js'; s.onload = startMusic; s.onerror = () => { musicFail = true; startMusic(); }; document.head.appendChild(s); }
 function startAudio() {
@@ -72,13 +72,13 @@ function startMusic() {      // called when the sound is allowed and again when 
   const H = window.HUDBA; stems = [];
   const decode = b64 => new Promise((ok, no) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); AC.decodeAudioData(u.buffer, ok, no); });
   Promise.all([decode(H.piano), decode(H.magic)]).then(bufs => {
-    const t = AC.currentTime + 0.15, m = MIX[mood()] || MIX.room; window.HUDBA = { len: H.len };       // the text copy is not needed any more
+    const t = loopT0 = AC.currentTime + 0.15, m = MIX[mood()] || MIX.room; window.HUDBA = { len: H.len };       // the text copy is not needed any more
     stems = bufs.map((b, i) => { const src = AC.createBufferSource(), gain = AC.createGain(); src.buffer = b; src.loop = true; src.loopStart = H.pad; src.loopEnd = H.pad + H.len; gain.gain.value = m[i]; src.connect(gain); gain.connect(musicGain); src.start(t, H.pad); return { gain, want: m[i] }; });
     musicGain.gain.setValueAtTime(0, t); musicGain.gain.linearRampToValueAtTime(musicOn ? MUSIC_VOL : 0, t + 1.5);
   }).catch(() => { musicFail = true; stems = null; startMusic(); });
 }
-const mood = () => scene === 'prolog' && PRO.page === 1 ? 'ticho' : scene === 'letter' && LT.stage === 'read' && LT.t > LETTER[8].at - 1 ? 'thanks' : scene === 'snow' && MG.comet ? 'comet' : scene === 'room' && sparkLit && sparkBurn < 1 ? 'sparks' : scene === 'room' && sofa.stage === 'letter' ? 'letter' : scene;
-function mixMusic() { if (!stems || !stems.length) return; const m = MIX[mood()] || MIX.room; stems.forEach((s, i) => { if (s.want !== m[i]) { s.want = m[i]; s.gain.gain.setTargetAtTime(m[i], AC.currentTime, 0.9); } }); }
+const mood = () => scene === 'prolog' && PRO.page === 1 ? 'ticho' : scene === 'letter' && LT.stage === 'read' && LT.t > LETTER[8].at - 1 ? 'thanks' : scene === 'snow' && MG.comet ? 'comet' : scene === 'room' && RET.stage === 'dark' ? 'dark' : scene === 'room' && sparkLit && sparkBurn < 1 ? 'sparks' : scene === 'room' && sofa.stage === 'letter' ? 'letter' : scene;
+function mixMusic() { if (!stems || !stems.length) return; const m = MIX[mood()] || MIX.room; stems.forEach((s, i) => { if (s.want !== m[i]) { s.want = m[i]; s.gain.gain.setTargetAtTime(m[i], AC.currentTime, RET.stage === 'light' ? 0.18 : 0.9); } }); }
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });      // silence when she puts the game aside
 function scheduleMusic() {
   if (!AC) return;
@@ -93,12 +93,44 @@ function scheduleMusic() {
   musicT = t + 3 * beat;
   setTimeout(scheduleMusic, Math.max(500, (musicT - AC.currentTime - 1.5) * 1000));
 }
+// Little sounds in the game: soft celesta notes that always belong to the chord the carol is playing at that moment, so a tap never fights the music.
+// HARM and HARM_T come from src/hudba.py: the chord of every half bar of one verse and when it starts (the loop is two verses).
+const HARM = 'Am Am Am Am Am Em F G Em Em Am Am F C F G Em Em Dm Dm C Em Am Am G G C F C G Am Am Dm G C F Am E Am Am Am Am'.split(' ');
+const HARM_T = [0.0,1.21,2.44,3.67,4.88,6.07,7.24,8.41,9.6,10.83,12.16,13.41,14.62,15.81,16.98,18.15,19.34,20.58,21.97,23.23,24.44,25.63,26.81,27.98,29.17,30.38,31.61,32.84,34.12,35.32,36.49,37.66,38.85,40.12,41.4,42.63,43.84,45.03,46.2,47.47,48.89,50.25];
+const TONES = { Am: [0, 4, 9], Em: [4, 7, 11], F: [0, 5, 9], G: [2, 7, 11], Dm: [2, 5, 9], C: [0, 4, 7], E: [4, 8, 11] };
+let loopT0 = null, sfxBus = null, tapN = 0;
+function chordNow() {
+  if (loopT0 === null || !window.HUDBA) return 'Am';
+  const half = window.HUDBA.len / 2, t = Math.max(0, AC.currentTime + 0.03 - loopT0) % half; let k = HARM_T.length - 1;
+  while (k > 0 && HARM_T[k] > t) k--; return HARM[k];
+}
+function inTune(freq) {      // the nearest note of the chord that sounds right now
+  const m = 69 + 12 * Math.log2(freq / 440), tones = TONES[chordNow()]; let best = 69, d = 99;
+  for (let n = Math.floor(m) - 6; n <= m + 6; n++) if (tones.includes(((n % 12) + 12) % 12) && Math.abs(n - m) < d) { d = Math.abs(n - m); best = n; }
+  return 440 * Math.pow(2, (best - 69) / 12);
+}
+function bus() {             // a small warm room around the bells
+  if (sfxBus) return sfxBus;
+  sfxBus = AC.createGain(); const lp = AC.createBiquadFilter(), cv = AC.createConvolver(), wet = AC.createGain(), len = Math.floor(AC.sampleRate * 1.3), b = AC.createBuffer(2, len, AC.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let p = 0; for (let i = 0; i < len; i++) { p = p * 0.55 + (Math.random() * 2 - 1) * 0.45; d[i] = p * Math.pow(1 - i / len, 3.2); } }
+  cv.buffer = b; wet.gain.value = 0.5; lp.type = 'lowpass'; lp.frequency.value = 5200; sfxBus.connect(lp); lp.connect(AC.destination); lp.connect(cv); cv.connect(wet); wet.connect(AC.destination); return sfxBus;
+}
+function chime(freq, vol = 0.03, len = 0.9) {
+  if (!AC) return;
+  const f = inTune(freq), t = AC.currentTime + 0.005;
+  for (const [mult, v, d] of [[1, 1, 1], [2, 0.22, 0.6], [4, 0.1, 0.22]]) {
+    const o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f * mult;
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol * v, t + 0.007); g.gain.exponentialRampToValueAtTime(0.0001, t + len * d); o.connect(g); g.connect(bus()); o.start(t); o.stop(t + len * d + 0.03);
+  }
+}
+const tapSound = () => chime([659, 880, 784, 1047][tapN++ % 4], 0.026, 0.8);
 function sfx(freq, dur = 0.12, type = 'square', vol = 0.08) {
   if (!AC) return;
-  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
-  o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * 1.5, t + dur);
-  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur);
+  if (freq >= 300) return chime(freq < 440 ? freq * 2 : Math.min(freq, 1760), Math.min(0.055, vol * 0.65), Math.max(0.8, dur * 2.4));
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;                  // low ones: a felt thump, or a drop into the water
+  o.type = 'sine'; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq * (type === 'sine' ? 1.5 : 0.6), t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.06);
 }
 function toggleMusic() { musicOn = !musicOn; if (musicGain) { const t = AC.currentTime; musicGain.gain.cancelScheduledValues(t); musicGain.gain.setValueAtTime(musicOn ? (musicFail ? 0.11 : MUSIC_VOL) : 0, t); } }
 
@@ -138,7 +170,7 @@ function say(lines, done, close = true) { dialog = { lines, i: 0, shown: 0, done
 function dialogAdvance() {
   const L = dialog.lines[dialog.i];
   if (dialog.shown < L.t.length) { dialog.shown = L.t.length; return; }
-  dialog.i++; dialog.shown = 0; sfx(660, 0.05, 'square', 0.04);
+  dialog.i++; dialog.shown = 0; tapSound();
   if (dialog.i >= dialog.lines.length) { const d = dialog.done; dialog = null; ondra.expr = 'usmev'; sab.expr = 'usmev'; if (d) d(); }
 }
 function drawDialog(dt) {
@@ -160,18 +192,22 @@ function drawDialog(dt) {
 }
 
 // ---------- characters & room ----------
-const sab = { x: 60, tx: 60, expr: 'usmev', walk: 0, img: 'sabriela', id: 'sabriela', blinkAt: 2, blink: 0 };
+const sab = { x: 60, tx: 60, expr: 'usmev', walk: 0, img: 'sabriela', id: 'sabriela', blinkAt: 2, blinkEnd: 0 };
 const coat = { stage: 'off', t: 0 };     // worn -> approach -> lift -> carry -> hang -> back -> off (hanging on the hook)
 const HOOK_X = 243, HOOK_Y = 92;
-const ondra = { x: 230, tx: 230, expr: 'usmev', walk: 0, img: 'ondra', id: 'ondra', blinkAt: 3.1, blink: 0 };
+const ondra = { x: 230, tx: 230, expr: 'usmev', walk: 0, img: 'ondra', id: 'ondra', blinkAt: 3.1, blinkEnd: 0 };
 let sparkLit = false, sparkT = 0, darkC = null, sparkBurn = 0, burnMark = null;
 const spark = { stage: null, t: 0, fall: null };
 // living faces: blink every few seconds, mouth moves while that character's line is being typed
+function blinking(ch) {       // a blink is timed by the clock, so it stays short on a slow phone too
+  if (T > ch.blinkAt) { ch.blinkEnd = T + 0.13; ch.blinkAt = T + rand(2.6, 5.5); }
+  return T < ch.blinkEnd;
+}
 function faceFrame(ch) {
-  if (T > ch.blinkAt) { ch.blink = 0.13; ch.blinkAt = T + rand(2.2, 5.0); }
+  const shut = blinking(ch);
   const talking = dialog && dialog.lines[dialog.i].who === ch.id && dialog.shown < dialog.lines[dialog.i].t.length;
   if (talking && Math.floor(T * 9) % 2) return 'talk_' + ch.expr;
-  if (ch.blink > 0) { ch.blink -= 1 / 60; return 'blink_' + ch.expr; }
+  if (shut) return 'blink_' + ch.expr;
   return 'stoji_' + ch.expr;
 }
 let camX = 0, T = 0, scene = 'loading', step = 0, fade = 0, pendingAction = null;
@@ -201,7 +237,7 @@ function roomLights() {
 function charFrame(ch) {
   const d = ch.tx - ch.x;
   if (Math.abs(d) > 1) return fi('w' + (d > 0 ? 'r' : 'l') + Math.floor(ch.walk * 12.5) % 8);
-  if ((spark.stage === 'watch' || scene === 'end') && Math.abs(sab.x - ondra.x) < 40) return fi(ch.expr === 'pusa' ? 'drzi_pusa' : ch.expr === 'smich' ? 'drzi_smich' : 'drzi_usmev');   // hand in hand
+  if ((spark.stage === 'watch' || scene === 'end') && Math.abs(sab.x - ondra.x) < 40) return fi(blinking(ch) ? 'drzi_mrk' : ch.expr === 'pusa' ? 'drzi_pusa' : ch.expr === 'smich' ? 'drzi_smich' : 'drzi_usmev');   // hand in hand
   return fi(faceFrame(ch));
 }
 function drawChar(ch, feetY) {       // called with the world translated by the camera
@@ -336,6 +372,54 @@ function drawCloseup(dt) {
   ctx.globalAlpha = 0.34; ctx.imageSmoothingEnabled = false; ctx.drawImage(SMK.c, bx - SMK.ox, 34, w, w * VH / VW, 0, 0, VW, VH); ctx.globalAlpha = 1;      // the smoke drifts past in front of them too
   additive(() => stamp(stampGlow(col.join()), sd > 0 ? VW + 10 : -10, 90, 190, dark ? 0.2 : 0.14));
   ctx.restore();
+}
+// ---------- back from the snow: a pitch dark room, only her in the moonlight from the door - and then the whole tree at once ----------
+const RET = { stage: null, t: 0 };
+function startReturn() {
+  scene = 'room'; fade = 0; camX = 0; lampK = 0; particles = []; RET.stage = 'dark'; RET.t = 0; RET.said = false;
+  sab.x = 42; sab.tx = 92; ondra.x = ondra.tx = 262;            // he is waiting on the other side of the tree, she cannot see him
+}
+function ignite() {
+  RET.stage = 'light'; RET.t = 0; step = 3; sparkLit = true; lampK = 0;
+  sfx(70, 0.7, 'square', 0.12); [523, 659, 784, 1047, 1319, 1568, 2093, 2637].forEach((f, i) => setTimeout(() => chime(f, 0.05, 2.2), i * 55)); bell(0.5);
+  for (const o of ornaments) burst(o.x, o.y, o.k === 'sparkler' ? 26 : 5, ['#fff8c0', '#ffd84a', '#ffffff', '#ffb84a'], 105, 62);
+  burst(178, 20, 40, ['#fff8c0', '#ffe9a0', '#ffffff'], 120, 50);
+}
+function returnCut(dt) {
+  RET.t += dt;
+  if (RET.stage === 'dark' && RET.t > 3 && !RET.said) { RET.said = true; say(STORY.dark, ignite); }
+  if (RET.stage === 'light' && RET.t > 4.2) { RET.stage = null; say(STORY.sparks, () => { spark.stage = 'back'; spark.t = 0; }); }
+}
+function drawReturn(dt) {
+  const t = RET.t;
+  if (RET.stage === 'dark') {      // nothing in the room shines: no lamps, no candles, no tree, just the moon behind the glass
+    if (!dialog) sab.expr = 'neutral';
+    lightNow = [{ x: 52, y: 92, r: 105, c: [120, 152, 255], a: 0.62 }, { x: 74, y: 192, r: 86, c: [112, 144, 255], a: 0.5, sy: 0.24 }];
+    ctx.drawImage(IMG.room, 0, 0); buildLight([1, 1, 4], lightNow); multiplyLight();
+    ctx.save(); ctx.beginPath(); ctx.rect(19, 35, 53, 128); ctx.rect(76, 35, 19, 128); ctx.clip(); ctx.globalAlpha = 0.42; ctx.drawImage(IMG.venku, 0, 0);
+    ctx.fillStyle = '#c8d4ff'; for (const f of glassSnow) { f.y += f.v * dt; if (f.y > 135) { f.y = -4; f.x = rand(0, 420); } if (f.x < 150) ctx.fillRect(19 + f.x * 0.53, 35 + f.y, f.s * 0.8, f.s * 0.8); } ctx.restore();
+    drawChar(sab, FLOOR_Y);
+    const k = ease((t - 0.7) / 1.9); if (k < 1) { ctx.globalAlpha = 1 - k; rect(0, 0, VW, VH, '#000'); ctx.globalAlpha = 1; }
+    return;
+  }
+  // the tree goes off like a firework: a wave of light rolls out of it over the whole room, the camera flinches, gold rains down
+  sab.expr = t < 2.4 ? 'prekvapeni' : 'smich'; ondra.expr = t < 1.2 ? 'usmev' : 'smich';
+  if (t < 2.6) for (const o of ornaments) if (o.k === 'sparkler' && Math.random() < 0.5 * (1 - t / 2.6)) burst(o.x, o.y - 5, 3, ['#fff8c0', '#ffd84a', '#ffffff'], 90, 70);
+  const z = 1 + 0.13 * Math.exp(-t * 1.5) * Math.min(1, t * 14), cx = 178, cy = 96, flash = Math.exp(-t * 1.25);
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(z, z); ctx.translate(-cx, -cy);
+  drawRoom(dt);
+  additive(() => {
+    stamp(stampGlow('255,196,104'), cx, cy, 330, 0.7 * flash); stamp(stampGlow('255,226,160'), cx, cy, 120, 0.5 * Math.exp(-t * 3.2));
+    for (let i = 0; i < 16; i++) {          // rays between the branches
+      const a = i / 16 * Math.PI * 2 + 0.2 + T * 0.08, L = (i % 2 ? 150 : 230) * Math.min(1, t * 5), w = i % 2 ? 0.035 : 0.055, g = ctx.createLinearGradient(cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L);
+      g.addColorStop(0, `rgba(255,232,170,${0.42 * flash})`); g.addColorStop(1, 'rgba(255,220,140,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a - w) * L, cy + Math.sin(a - w) * L); ctx.lineTo(cx + Math.cos(a + w) * L, cy + Math.sin(a + w) * L); ctx.fill();
+    }
+    ROOM.bulbs.forEach(([x, y], i) => { const q = Math.sin(T * 7 + i * 2.7); if (q > 0.55) stamp(stampGlow('255,244,214'), x, y, 9, (q - 0.55) * 2 * Math.max(0, 1 - t / 5)); });      // the whole tree glitters
+  });
+  ctx.restore();
+  if (t < 0.45) {                          // the edge of the light, still chasing the darkness out of the corners
+    const R = 40 + ease(t / 0.45) * 330, g = ctx.createRadialGradient(cx, cy, R * 0.15, cx, cy, R); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  }
 }
 // ---------- they step back and watch the sparklers burn down; on the way to the sofa one drops to the floor ----------
 function sparkCut(dt) {
@@ -762,7 +846,7 @@ function drawRoom(dt) {
   ctx.restore(); smokeOver(0.4);
   roomForeground();
   const sp = SPOTS[activeSpot()];
-  if (sp && !dialog && scene === 'room' && !sofa.stage && !spark.stage && !coatBusy()) {      // where to go next: a floating golden marker
+  if (sp && !dialog && scene === 'room' && !sofa.stage && !spark.stage && !RET.stage && !coatBusy()) {      // where to go next: a floating golden marker
     const off = sp.x - camX, bx = clamp(off, 46, VW - 46), by = 12 + Math.sin(T * 3) * 2; ctx.font = '12px Hra, sans-serif'; const w = ctx.measureText(sp.label).width + 14;
     ctx.globalAlpha = 0.85; rect(bx - w / 2, by - 3, w, 15, '#04302a'); ctx.globalAlpha = 1; rect(bx - w / 2 + 1, by - 4, w - 2, 1, '#ecdfc2'); rect(bx - w / 2 + 1, by + 12, w - 2, 1, '#a4664a');
     text(sp.label, bx, by - 0.5, 10, '#fbf0d8', 'center');
@@ -820,16 +904,17 @@ const STORY = {
     D('ondra', 'Hele, venku začalo chumelit. Takové ty obří vločky. Pojď ven!', 'prekvapeni'),
   ],
   outside: [D('ondra', 'Běž si to užít, lásko. Zkus chytat ty obří vločky do pusy, já se dívám z okna.', 'usmev')],
-  outsideDone: [
-    D('sabriela', 'Lásko! Viděl jsi tu kometu? A ten zvoneček!', 'prekvapeni'),
-    D('ondra', 'To byl asi Ježíšek. A víš, co to znamená...', 'smich'),
-    D('ondra', 'Jsi celá od sněhu, lásko. Pojď ke stromečku, ohřeješ se.', 'usmev'),
+  dark: [
+    D('sabriela', 'Lásko? Kde jsi? Je tu úplná tma.', 'neutral'),
+    D('ondra', 'Počkej... teď.', 'neutral'),
   ],
   sparks: [
-    Object.assign(D('ondra', 'Počkej... teď.', 'neutral'), { w: 1 }),
     Object.assign(D('sabriela', 'Prskavky!', 'prekvapeni'), { w: 1 }),
     D('sabriela', 'To je nádhera, lásko.', 'pusa'),
-    D('ondra', 'Pojď o kousek dál. Podíváme se, dokud nedohoří.', 'usmev'),
+    D('sabriela', 'A viděl jsi tu kometu? A ten zvoneček!', 'prekvapeni'),
+    D('ondra', 'To byl asi Ježíšek.', 'smich'),
+    D('ondra', 'Jsi celá od sněhu, lásko. Pojď ke mně, ohřeješ se.', 'usmev'),
+    D('ondra', 'Podíváme se, dokud nedohoří.', 'usmev'),
   ],
   burnt: [
     D('sabriela', 'Lásko! Spadla!', 'prekvapeni'),
@@ -1591,7 +1676,7 @@ function drawSnow3(dt) {
       ctx.strokeStyle = `rgba(160,200,255,${0.3 * a})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(C.ring[0], C.ring[1], r * 0.7, r * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.globalCompositeOperation = 'source-over';
-    if (C.t > 5.6 && !C.done) { C.done = true; setTimeout(() => { scene = 'room'; fade = 1; sab.x = sab.tx = 100; ondra.x = ondra.tx = 150; say(STORY.outsideDone, () => { step = 3; sparkLit = true; sfx(1200, 0.5, 'sawtooth', 0.03); say(STORY.sparks, () => { spark.stage = 'back'; spark.t = 0; }); }); }, 700); }
+    if (C.t > 5.6 && !C.done) { C.done = true; setTimeout(() => { startReturn(); }, 700); }
   }
   // far hills, two forests, the house with chimney smoke and the lantern, each moving at its own depth
   ctx.fillStyle = '#141a3e'; ctx.beginPath(); ctx.moveTo(0, HOR + 4); for (let x = 0; x <= VW; x += 5) ctx.lineTo(x, 124 + Math.sin((x + par * 12) / 50) * 8 + Math.sin((x + par * 12) / 17) * 2); ctx.lineTo(VW, HOR + 4); ctx.fill();
@@ -1836,7 +1921,7 @@ function endDown(x, y) {
 }
 function drawEnd(dt) {
   END.t += dt; const t = END.t, k = ease(t / 6.5), HX = 82, HY = 46, wx = HX + 68, wy = HY + 98, z = 3.7 - 2.7 * k;
-  if (!sab.blink && t > 7) sab.expr = ondra.expr = Math.floor(t / 7) % 3 === 2 ? 'pusa' : 'usmev';
+  if (t > 7) sab.expr = ondra.expr = Math.floor(t / 7) % 3 === 2 ? 'pusa' : 'usmev';
   // the living room, rendered once more, now small and warm behind the big window
   { const main = ctx, cam0 = camX; ctx = RB.x; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; camX = 0;
     try { drawRoomBase(dt); ctx.save(); drawChar(ondra, FLOOR_Y - 3); drawChar(sab, FLOOR_Y); ctx.restore(); } finally { ctx = main; camX = cam0; } }
@@ -1880,7 +1965,7 @@ function drawEnd(dt) {
   updParticles(dt);
 }
 // a clean copy of every state object, so the evening can start again without reloading the page
-const STATE = { PRO, sab, ondra, coat, spark, sofa, OWL, LT, TV, intro }, FRESH = JSON.stringify(STATE);
+const STATE = { PRO, sab, ondra, coat, spark, sofa, OWL, LT, TV, intro, RET }, FRESH = JSON.stringify(STATE);
 function restart() {
   const f = JSON.parse(FRESH); for (const k in STATE) { for (const q in STATE[k]) delete STATE[k][q]; Object.assign(STATE[k], f[k]); }
   for (const k in MG) delete MG[k]; ornaments.length = 0; particles = []; paperC = null; treeStar = coatHung = sparkLit = gifts = false; burnMark = null; sparkBurn = sparkT = 0; lampK = 1; step = 0; camX = 0; fade = 0; dialog = null; pendingAction = null;
@@ -1899,7 +1984,7 @@ cv.addEventListener('pointerdown', e => {
   else if (scene === 'letter') letterDown(x, y);
   else if (scene === 'end') endDown(x, y);
   else if (scene === 'room') {
-    if (coatBusy() || sofa.stage || spark.stage) return;
+    if (coatBusy() || RET.stage || sofa.stage || spark.stage) return;
     const wx = x + camX;
     const keys = [activeSpot(), ...ORDER].filter(Boolean);
     for (const k of keys) { const sp = SPOTS[k]; if (Math.abs(wx - sp.x) < sp.w / 2 && y < 190) { sab.tx = clamp(sp.x + 30, 30, ROOM_W - 30); pendingAction = k; return; } }
@@ -1943,8 +2028,9 @@ function frame(ts) {
   else if (scene === 'prolog') { RECT_SNAP = false; try { drawProlog(dt); } finally { RECT_SNAP = true; } }
   else if (scene === 'intro') { RECT_SNAP = false; try { drawGift(dt); } finally { RECT_SNAP = true; } }   // pixel-art sprites, but moving smoothly
   else if (scene === 'room') {
-    const arrived = moveChar(sab, dt);
+    const arrived = moveChar(sab, dt, RET.stage ? 30 : 70);
     if (coatBusy()) coatCut(dt);
+    else if (RET.stage) returnCut(dt);
     else if (spark.stage) sparkCut(dt);
     else if (sofa.stage) sofaCut(dt);
     else {   // Ondra keeps close to her, a little to the side
@@ -1953,7 +2039,7 @@ function frame(ts) {
     }
     moveChar(ondra, dt, 75);
     if (!dialog) { if (Math.abs(sab.tx - sab.x) < 1) sab.expr = 'usmev'; ondra.expr = ['placka', 'smich', 'pusa'].includes(ondra.expr) ? 'usmev' : ondra.expr; }
-    if (dialog && dialog.close && !dialog.lines[dialog.i].w) drawCloseup(dt); else drawRoom(dt);
+    if (RET.stage) drawReturn(dt); else if (dialog && dialog.close && !dialog.lines[dialog.i].w) drawCloseup(dt); else drawRoom(dt);
     if (arrived && pendingAction && !dialog) { const k = pendingAction; pendingAction = null; interact(k); }
   }
   else if (scene === 'tree') drawTreeGame(dt);
@@ -1979,6 +2065,7 @@ Promise.all([load('room', 'assets/obyvak.png'), load('venku', 'assets/obyvak_ven
     if (jump) { scene = 'room'; ({ prolog: () => { scene = 'prolog'; }, intro: () => { scene = 'intro'; }, tree: startTree, dinner: startDinner, boats: startBoats, snow: startSnow, letter: () => { treeStar = true; sparkBurn = 1; scene = 'letter'; }, end: () => { [['zelena', 160, 80], ['kremova', 196, 104], ['sova', 172, 122], ['cervena', 206, 140], ['vlocka', 150, 132], ['klavesy', 184, 66]].forEach(([k, x, y]) => ornaments.push({ k, x, y })); startEnd(); },
       sofa: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 700; ondra.x = ondra.tx = 660; },
       satek: () => { startSatek(); },
+      navrat: () => { step = 2; treeStar = true; sparkBurn = 0; [['zelena', 160, 80], ['kremova', 196, 104], ['sova', 172, 122], ['cervena', 210, 142], ['vlocka', 146, 138], ['klavesy', 186, 62], ['kladivko', 152, 108], ['sparkler', 160, 96], ['sparkler', 198, 120], ['sparkler', 172, 62], ['sparkler', 146, 130], ['sparkler', 205, 82]].forEach(([k, x, y]) => ornaments.push({ k, x, y })); startReturn(); },
       sparks: () => { step = 3; sparkLit = true; sparkT = 1; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 100; ondra.x = ondra.tx = 150; spark.stage = 'back'; },
       gifts: () => { step = 3; treeStar = true; ornaments.push(...[[160, 90], [198, 120], [172, 60], [150, 135], [205, 82]].map(([x, y]) => ({ k: 'sparkler', x, y }))); sab.x = sab.tx = 320; ondra.x = ondra.tx = 360; } }[jump] || (() => {}))(); }
   });

@@ -40,6 +40,7 @@ def mask(fn):
     m = Image.new('L', (CW, CH), 0); fn(ImageDraw.Draw(m)); return np.array(m) > 127
 
 
+CLOSED = False      # True = the same face in the middle of a blink; every expression keeps its eyes open otherwise
 def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head=None):
     head = head or HEAD
     o = OUTFITS[outfit]; P = POSES[pose]; by = P['bob']
@@ -288,30 +289,24 @@ def build(outfit='sako', expr='usmev', pose='stoji', back=False, tint=None, head
                 if t >= 3 and head != 'foto': px(x, 22 + dyy, '#6e5034')
         for side, ex in ((-1, 24), (1, 35)):
             outer = ex - 1 if side < 0 else ex + 5
-            if expr == 'pusa':
-                for x in range(ex, ex + 5): px(x, 25, Ln)
-                continue
-            if expr == 'smich':
-                for (x, y) in [(ex, 26), (ex + 1, 25), (ex + 2, 25), (ex + 3, 25), (ex + 4, 26)]: px(x, y, Ln)
-                continue
-            if expr == 'placka':
-                for x in range(ex, ex + 5): px(x, 25, Ln)
-                px(ex + 1 if side < 0 else ex + 3, 26, Ln)
+            if expr == 'placka':                                     # tears run down the cheeks
                 tx = ex + 3 if side < 0 else ex + 1
                 for kk, y in enumerate(range(27, 35)): px(tx - side * (kk // 3), y, '#d8f0ff' if kk % 3 == 0 else '#8fc9ee')
+            if CLOSED:
+                if expr == 'smich':
+                    for (x, y) in [(ex, 26), (ex + 1, 25), (ex + 2, 25), (ex + 3, 25), (ex + 4, 26)]: px(x, y, Ln)
+                else:
+                    for x in range(ex, ex + 5): px(x, 25, Ln)
                 continue
             top = 24 if expr != 'prekvapeni' else 23
             for x in range(ex, ex + 5): px(x, top, Ln)               # upper lid (no lash flick: male)
             px(outer, top + 1, Ln)
             r1, r2 = top + 1, top + 2
-            if expr == 'usmev':                                      # relaxed, slightly narrowed eyes
-                px(ex, r1, W); px(ex + 1, r1, Rg); px(ex + 2, r1, Pp); px(ex + 3, r1, I2); px(ex + 4, r1, W)
-                for x in range(ex, ex + 5): px(x, r2, s)
-            else:
+            if True:
                 px(ex, r1, W); px(ex + 1, r1, Rg); px(ex + 2, r1, Pp); px(ex + 3, r1, Rg); px(ex + 4, r1, W)
                 px(ex, r2, W); px(ex + 1, r2, I2); px(ex + 2, r2, I1); px(ex + 3, r2, I2); px(ex + 4, r2, W)
                 for x in range(ex + 1, ex + 4): px(x, r2 + 1, s2)
-                if expr == 'prekvapeni': px(ex, r2, W); px(ex + 4, r2, W)
+                if expr in ('usmev', 'smich'): px(ex, r2, s2); px(ex + 4, r2, s2)      # smiling lower lid, eyes open
             px(ex + 1, r1, '#ffffff')                                # catch-light
             if expr in ('zamracena', 'vztek'):
                 for x in range(ex, ex + 5): px(x, r1, Ln if x in (ex, ex + 4) else Rg)

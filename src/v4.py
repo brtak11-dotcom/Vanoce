@@ -55,6 +55,7 @@ def wavy_side(x0, y0, y1, amp, out, phase=0.0):
     return pts
 
 
+CLOSED = False      # True = the same face in the middle of a blink; every expression keeps its eyes open otherwise
 def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
     o = OUTFITS[outfit]; P = POSES[pose]; by = P['bob']
     mats = dict(MAT); mats['top'] = o['top']; mats['pants'] = o['pants']; mats['shoe'] = o['shoe']
@@ -306,40 +307,29 @@ def build(outfit='hlavni', expr='usmev', pose='stoji', back=False, tint=None):
         top = 25 if expr != 'prekvapeni' else 24
         for side, ex in ((-1, 24), (1, 36)):
             outer = ex - 1 if side < 0 else ex + 5
-            if expr == 'pusa':
-                for x in range(ex, ex + 5): px(x, 26, Ln)
-                px(outer, 25, Ln)
-                continue
-            if expr == 'smich':                                      # happy closed arcs
-                for (x, y) in [(ex, 27), (ex + 1, 26), (ex + 2, 26), (ex + 3, 26), (ex + 4, 27)]: px(x, y, Ln)
-                px(outer, 26, Ln)
-                continue
-            if expr == 'placka':                                     # squeezed shut + tears
-                for x in range(ex, ex + 5): px(x, 26, Ln)
-                px(ex + 1, 27, Ln) if side < 0 else px(ex + 3, 27, Ln)
-                px(outer, 27, Ln)
+            if expr == 'placka':                                     # tears run down the cheeks
                 T, Th = '#8fc9ee', '#d8f0ff'
                 tx = ex + 3 if side < 0 else ex + 1
-                for k, y in enumerate(range(28, 36)):
-                    xx = tx + (0 if k < 3 else (-side if k < 6 else -2 * side)) * 0
-                    xx = tx - side * (k // 3)
-                    px(xx, y, Th if k % 3 == 0 else T)
+                for k, y in enumerate(range(28, 36)): px(tx - side * (k // 3), y, Th if k % 3 == 0 else T)
                 px(tx - side * 2, 36, T); px(tx - side * 2, 37, Th)
+            if CLOSED:
+                if expr == 'smich':                                  # happy closed arcs
+                    for (x, y) in [(ex, 27), (ex + 1, 26), (ex + 2, 26), (ex + 3, 26), (ex + 4, 27)]: px(x, y, Ln)
+                    px(outer, 26, Ln)
+                else:
+                    for x in range(ex, ex + 5): px(x, 26, Ln)
+                    px(outer, 25, Ln)
                 continue
             for x in range(ex, ex + 5): px(x, top, Ln)               # upper lid + lashes
             px(outer, top, Ln); px(outer + side, top - 1, Ln)        # outer flick
             r1, r2 = top + 1, top + 2
-            if expr == 'usmev':                                      # relaxed, slightly narrowed eyes
-                px(ex, r1, W); px(ex + 1, r1, Rg); px(ex + 2, r1, Pp); px(ex + 3, r1, I2); px(ex + 4, r1, W)
-                px(ex + 2, r1, Pp); px(ex + 1, r1, '#ffffff') if False else None
-                for x in range(ex, ex + 5): px(x, r2, s)
-            else:
+            if True:
                 px(ex, r1, W); px(ex + 1, r1, Rg); px(ex + 2, r1, Pp); px(ex + 3, r1, Rg); px(ex + 4, r1, W)
                 px(ex, r2, W); px(ex + 1, r2, I2); px(ex + 2, r2, I1); px(ex + 3, r2, I2); px(ex + 4, r2, W)
                 for x in range(ex + 1, ex + 4): px(x, r2 + 1, s2)
                 px(ex + 1, r1, '#ffffff') if side < 0 else px(ex + 1, r1, '#ffffff')   # catch-light
-                if expr == 'prekvapeni':
-                    px(ex, r2, W); px(ex + 4, r2, W)
+                if expr in ('usmev', 'smich'):                       # smiling: only the corners of the lower lid lift, the eyes stay open
+                    px(ex, r2, s2); px(ex + 4, r2, s2)
                 if expr in ('zamracena', 'vztek'):
                     for x in range(ex, ex + 5): px(x, r1, Ln if x in (ex, ex + 4) else Rg)
                 if expr == 'vztek':
