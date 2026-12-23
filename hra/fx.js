@@ -131,16 +131,16 @@ function drawTransition(dt) {
 
 // ---------- panels ----------
 function drawPanel(x, y, w, h, a = 0.94) {
-  ctx.globalAlpha = 0.35; rect(x + 2, y + 3, w, h, '#05030a'); ctx.globalAlpha = a;
-  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#2b2140'); g.addColorStop(1, '#161022'); ctx.fillStyle = g; ctx.fillRect(x + 1, y, w - 2, h); ctx.fillRect(x, y + 1, w, h - 2); ctx.globalAlpha = 1;
-  const G = '#d9b36a', g2 = '#7a5a34';
+  ctx.globalAlpha = 0.35; rect(x + 2, y + 3, w, h, '#020a08'); ctx.globalAlpha = a;
+  const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#0b443b'); g.addColorStop(1, '#042620'); ctx.fillStyle = g; ctx.fillRect(x + 1, y, w - 2, h); ctx.fillRect(x, y + 1, w, h - 2); ctx.globalAlpha = 1;
+  const G = '#ecdfc2', g2 = '#a4664a';
   rect(x + 2, y, w - 4, 1, G); rect(x + 2, y + h - 1, w - 4, 1, g2); rect(x, y + 2, 1, h - 4, G); rect(x + w - 1, y + 2, 1, h - 4, g2);
   for (const [cx, cy] of [[x + 1, y + 1], [x + w - 2, y + 1], [x + 1, y + h - 2], [x + w - 2, y + h - 2]]) rect(cx, cy, 1, 1, G);
   ctx.globalAlpha = 0.35; rect(x + 3, y + 2, w - 6, 1, G); rect(x + 3, y + h - 3, w - 6, 1, g2); ctx.globalAlpha = 1;
-  for (const [cx, cy] of [[x + 5, y + 5], [x + w - 6, y + 5]]) { rect(cx - 1, cy, 3, 1, '#f6e0a8'); rect(cx, cy - 1, 1, 3, '#f6e0a8'); }     // tiny stars in the corners
+  for (const [cx, cy] of [[x + 5, y + 5], [x + w - 6, y + 5]]) { rect(cx - 1, cy, 3, 1, '#d2563f'); rect(cx, cy - 1, 1, 3, '#d2563f'); }     // tiny red stitches in the corners
 }
 function drawHint(t, y = 206, a = 1, cx = VW / 2) {      // instructions on a soft dark ribbon, always inside the picture
   ctx.font = '12px Hra, "Trebuchet MS", sans-serif'; const w = ctx.measureText(t).width + 26, x = cx - w / 2;
-  const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, 'rgba(14,8,22,0)'); g.addColorStop(0.12, 'rgba(14,8,22,0.72)'); g.addColorStop(0.88, 'rgba(14,8,22,0.72)'); g.addColorStop(1, 'rgba(14,8,22,0)');
-  ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(x, y - 3, w, 17); text(t, cx, y - 0.5, 10, '#ffe9b8', 'center'); ctx.globalAlpha = 1;
+  const g = ctx.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, 'rgba(2,22,18,0)'); g.addColorStop(0.12, 'rgba(2,22,18,0.74)'); g.addColorStop(0.88, 'rgba(2,22,18,0.74)'); g.addColorStop(1, 'rgba(2,22,18,0)');
+  ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(x, y - 3, w, 17); text(t, cx, y - 0.5, 10, '#fbf0d8', 'center'); ctx.globalAlpha = 1;
 }

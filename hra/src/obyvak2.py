@@ -162,8 +162,8 @@ T0, T1, TY = 266, 406, 128
 d.rectangle([T0, TY, T1, TY + 5], fill=hx('#b07c48')); d.line([T0, TY, T1, TY], fill=hx('#e6b87c')); d.line([T0, TY + 1, T1, TY + 1], fill=hx('#c8965c')); d.line([T0, TY + 5, T1, TY + 5], fill=hx('#6e4626'))
 for i in range(22): x = rnd.randint(T0, T1 - 14); d.line([x, TY + 2 + i % 3, x + rnd.randint(5, 14), TY + 2 + i % 3], fill=hx('#94643a'))
 for lx in (T0 + 11, T1 - 11): d.rectangle([lx - 2, TY + 6, lx + 2, WALL_Y + 7], fill=hx('#2a282c')); d.line([lx - 2, TY + 6, lx - 2, WALL_Y + 7], fill=hx('#57525a'))
-d.polygon([(322, TY), (350, TY), (350, TY + 13), (336, TY + 17), (322, TY + 13)], fill=hx('#a3242c')); d.line([322, TY + 12, 336, TY + 16], fill=hx('#e6b84c')); d.line([336, TY + 16, 350, TY + 12], fill=hx('#e6b84c'))   # red runner hanging over the edge
-for (sx, sy) in ((336, 134), (330, 136), (342, 136)): d.point((sx, sy), fill=hx('#fff2d8')); d.point((sx - 1, sy), fill=hx('#e6b84c')); d.point((sx + 1, sy), fill=hx('#e6b84c'))
+d.polygon([(322, TY), (350, TY), (350, TY + 13), (336, TY + 17), (322, TY + 13)], fill=hx('#efe4cd')); d.line([322, TY + 12, 336, TY + 16], fill=hx('#b8362c')); d.line([336, TY + 16, 350, TY + 12], fill=hx('#b8362c'))   # cream runner hanging over the edge
+for (sx, sy) in ((336, 134), (330, 136), (342, 136)): d.point((sx, sy), fill=hx('#b8362c')); d.point((sx - 1, sy), fill=hx('#1c6a58')); d.point((sx + 1, sy), fill=hx('#1c6a58'))
 chair(318, 1); chair(360, -1)
 for k in range(120):                                                            # advent wreath
     a = rnd.uniform(0, 2 * math.pi); x = 336 + math.cos(a) * rnd.uniform(9, 17); yy = 126 + math.sin(a) * 3
