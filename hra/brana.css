@@ -1,6 +1,6 @@
 /* Technické intro (brana.js): poplašený klavírní stroj, který hru pustí až z ikony na ploše. Tmavě zelené plátno, dřevo, klávesy a kladívka. */
 #brana { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #003a33; color: #cfe0d2; font: 22px/1.12 'Hra', monospace; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
-  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; --hlavni: #fbf4e2; --tlum: #a8b8a4; --ram: #2c6a5c; --drevo: #d9a07c; --plocha: rgba(0,30,26,.9); }
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; --hlavni: #fbf4e2; --tlum: #a8b8a4; --ram: #2c6a5c; --drevo: #d9a07c; --plocha: rgba(0,30,26,.9); }
 #brana.poplach { background: #5a1018; color: #ffe6d4; --tlum: #e0a898; --ram: #8a3a38; }
 #brana.pryc { animation: b-pryc .6s ease-in forwards; }
 #brana canvas { image-rendering: pixelated; }

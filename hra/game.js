@@ -893,25 +893,40 @@ function interact(spot) {
   if (spot === 'sofa') { sofa.stage = 'walk'; }
 }
 
-// ---------- prologue: a crowd of lights and falling snow; then time stops, and only two lights are left ----------
-const PROLOG = [['V Krmelíně je plno.', 'Rodina, lidi, potkávání.'], ['Tady je ticho.'], ['A pár minut Vánoc', 'jen pro nás dva.']];
+// ---------- prologue on green cloth: a crowd of piano hammers hurries past; then time stops, and the last two lean together into a heart ----------
+const PROLOG = [['V Rýmařově je plno.', 'Rodina, lidi, potkávání.'], ['Tady je ticho.'], ['A pár minut Vánoc', 'jen pro nás dva.']];
 const PRO = { page: 0, t: 0, out: 0, speed: 1, clock: 0, calm: 0 };
-const CROWD = Array.from({ length: 46 }, (_, i) => ({ x: rand(-20, VW + 20), y: rand(20, VH), r: rand(7, 24), v: rand(8, 26) * (i % 2 ? 1 : -1), w: rand(0, 6), c: ['255,190,110', '255,214,150', '255,150,96', '255,226,190', '214,170,255'][i % 5] }));
+const CROWD = [[146, 0.95, 24], [172, 1.25, 19], [202, 1.65, 13]].flatMap(([y, m, n], row) => Array.from({ length: n }, (_, i) => ({ row, m, x: i * (VW + 80) / n + rand(-9, 9), y: y + rand(-9, 7), v: rand(11, 26) * (i % 2 ? 1 : -1) * m, w: rand(0, 6), c: (i + row) % 2 })));
+const PL = { cloth: null, c: document.createElement('canvas'), sh: document.createElement('canvas') };
+for (const c of [PL.c, PL.sh]) { c.width = VW; c.height = VH; } PL.x = PL.c.getContext('2d', { willReadFrequently: true });
 const FLAKES = Array.from({ length: 90 }, () => ({ x: rand(0, VW), y: rand(0, VH), z: rand(0.4, 1.6), w: rand(0, 6) }));
 const proLen = p => 0.5 + PROLOG[p].length * 1.3;
 function prologTap() { if (PRO.out || PRO.t < 1.2) return; if (PRO.t < proLen(PRO.page)) { PRO.t = proLen(PRO.page); return; } PRO.out = 0.001; }
 function drawProlog(dt) {
   PRO.t += dt; const want = [1, 0, 0][PRO.page]; PRO.speed += (want - PRO.speed) * (1 - Math.exp(-dt * 1.6)); PRO.clock += dt * PRO.speed; PRO.calm += ((PRO.page === 0 ? 0 : PRO.page === 1 ? 0.62 : 1) - PRO.calm) * (1 - Math.exp(-dt * 1.1));
   if (PRO.out) { PRO.out += dt / 0.9; if (PRO.out >= 1) { PRO.out = 0; PRO.t = 0; if (++PRO.page >= PROLOG.length) { PRO.page = PROLOG.length - 1; PRO.t = 99; PRO.out = 0.999; scene = 'intro'; } } }
-  const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#0d0c22'); g.addColorStop(0.6, '#1c1230'); g.addColorStop(1, '#2c1826'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  const near = PRO.page === 2 ? ease(Math.min(1, PRO.t / 4)) : 0, two = PRO.calm;
-  additive(() => {
-    CROWD.forEach((c, i) => { const span = VW + 80, x = ((c.x + c.v * PRO.clock + 40) % span + span) % span - 40, y = c.y + Math.sin(PRO.clock * 1.3 + c.w) * 5; stamp(stampDisc(c.c), x, y, c.r, (0.20 + 0.08 * Math.sin(PRO.clock * 2 + c.w)) * Math.max(0, 1 - two * 1.02) ** 1.4); });
-    for (const [s, c] of [[-1, '255,196,120'], [1, '206,164,255']]) { const x = VW / 2 + s * (64 - near * 48) + Math.sin(T * 0.5 + s) * 1.5, y = 146 + Math.sin(T * 0.8 + s * 2) * 2; stamp(stampDisc(c), x, y, 22, 0.34 * two); stamp(stampGlow(c), x, y, 46, 0.30 * two); }      // the two of them, coming closer
-  });
-  ctx.fillStyle = '#ffffff'; for (const f of FLAKES) { const y = (f.y + PRO.clock * 26 * f.z) % (VH + 8) - 4, x = f.x + Math.sin(PRO.clock * 0.9 + f.w) * 7 * f.z; ctx.globalAlpha = 0.25 + 0.35 * Math.min(1, f.z); ctx.fillRect(x, y, f.z, f.z); } ctx.globalAlpha = 1;      // on the second page the snow hangs still in the air
+  const near = PRO.page === 2 ? ease(Math.min(1, PRO.t / 4)) : 0, two = PRO.calm, q = PL.x;
+  if (!PL.cloth) PL.cloth = KLAVIR.latka(VW, VH);
+  q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, VW, VH);
+  // people are hammers with felt heads: they pass, nod to each other, and sink away when it goes quiet
+  const span = VW + 80; for (const c of CROWD) c.sx = ((c.x + c.v * PRO.clock) % span + span) % span - 40;
+  for (const c of CROWD) {
+    const down = Math.max(0, two * 1.7 - c.row * 0.12) ** 2 * 100; if (c.y + down > VH + 26) continue;
+    let nod = 0; for (const o of CROWD) if (o.row === c.row && o.v * c.v < 0) { const d = o.sx - c.sx, k = 1 - Math.abs(d) / (24 * c.m); if (k > 0) nod += Math.sign(d) * k * 0.2; }
+    const y = c.y + down - Math.abs(Math.sin(PRO.clock * 4.2 + c.w)) * 3 * c.m, len = (VH + 24 - c.y) / c.m;
+    q.setTransform(c.m, 0, 0, c.m, c.sx, y); q.rotate(Math.sign(c.v) * 0.05 + clamp(nod, -0.24, 0.24)); q.translate(0, len); KLAVIR.dil(q, 'kladivko', len, c.c);
+  }
+  // the two of them: side by side first, then their felt heads lean out and the points meet
+  if (two > 0.02) {
+    const beat = near > 0.95 ? Math.max(0, Math.sin(T * 5.2)) ** 6 * 0.05 : 0, m = 3.5 * (1 + beat), up = (1 - ease(Math.min(1, two * 1.6))) * 130;
+    for (const s of [-1, 1]) { q.setTransform(m, 0, 0, m, VW / 2 + s * (62 - near * 59.5), 184 - near * 8 + up + Math.sin(T * 0.8 + s * 2) * 1.5 * (1 - near)); q.rotate(s * (0.03 + near * 0.46)); q.translate(0, 30); KLAVIR.dil(q, 'kladivko', 34, s < 0 ? 1 : 0); }
+  }
+  KLAVIR.pixely(q);
+  const z = PL.sh.getContext('2d'); z.globalCompositeOperation = 'copy'; z.drawImage(PL.c, 0, 0); z.globalCompositeOperation = 'source-in'; z.fillStyle = '#001a17'; z.fillRect(0, 0, VW, VH);
+  ctx.drawImage(PL.cloth, 0, 0, VW, VH); ctx.globalAlpha = 0.45; ctx.drawImage(PL.sh, 3, 4, VW, VH); ctx.globalAlpha = 1; ctx.drawImage(PL.c, 0, 0, VW, VH);
+  ctx.fillStyle = '#f6efdd'; for (const f of FLAKES) { const y = (f.y + PRO.clock * 26 * f.z) % (VH + 8) - 4, x = f.x + Math.sin(PRO.clock * 0.9 + f.w) * 7 * f.z; ctx.globalAlpha = 0.2 + 0.3 * Math.min(1, f.z); const k = f.z > 1.1 ? 2 : 1; ctx.fillRect(Math.round(x), Math.round(y), k, k); } ctx.globalAlpha = 1;      // on the second page the snow hangs still in the air
   const lines = PROLOG[PRO.page], y0 = 74 - lines.length * 11, gone = PRO.out ? Math.min(1, PRO.out) : 0;
-  lines.forEach((l, i) => { const a = clamp((PRO.t - 0.5 - i * 1.3) / 1.2, 0, 1) * (1 - gone); if (a <= 0) return; const yy = y0 + i * 23 + (1 - ease(a)) * 3; ctx.globalAlpha = a * 0.6; text(l, VW / 2 + 1.5, yy + 1.5, 18.75, '#05030c', 'center', true); ctx.globalAlpha = a; text(l, VW / 2, yy, 18.75, '#fff0d4', 'center', true); }); ctx.globalAlpha = 1;
+  lines.forEach((l, i) => { const a = clamp((PRO.t - 0.5 - i * 1.3) / 1.2, 0, 1) * (1 - gone); if (a <= 0) return; const yy = y0 + i * 23 + (1 - ease(a)) * 3; ctx.globalAlpha = a * 0.6; text(l, VW / 2 + 1.5, yy + 1.5, 18.75, '#001a17', 'center', true); ctx.globalAlpha = a; text(l, VW / 2, yy, 18.75, '#fbf4e2', 'center', true); }); ctx.globalAlpha = 1;
   if (!gone && PRO.t > proLen(PRO.page) + 1) drawHint('Ťukni', 208, (0.45 + 0.25 * Math.sin(T * 2.4)) * Math.min(1, PRO.t - proLen(PRO.page) - 1));
 }
 
@@ -1898,6 +1913,9 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => { const [x, y] = pos(e); if (scene === 'intro') introMove(x, y); if (scene === 'tree') treeMove(x, y); if (scene === 'satek') satekMove(x, y); if (scene === 'snow' && e.buttons) MG.target = x; if (scene === 'letter') letterMove(x, y); });
 cv.addEventListener('pointerup', e => { const [x, y] = pos(e); if (scene === 'intro') introUp(); if (scene === 'tree') treeUp(x, y); if (scene === 'satek') satekUp(x, y); if (scene === 'snow') MG.target = null; if (scene === 'letter') letterUp(); });
+// holding a finger on an iPhone brings up the magnifier and "Copy / Look up"; only a cancelled touch stops it (the pointer events still come)
+for (const k of ['touchstart', 'touchmove', 'touchend']) cv.addEventListener(k, e => { if (e.cancelable) e.preventDefault(); if (k === 'touchend') startAudio(); }, { passive: false });
+for (const k of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart']) document.addEventListener(k, e => e.preventDefault());
 window.addEventListener('keydown', e => {
   startAudio();
   if (scene === 'snow') MG.keys[e.key] = true;
@@ -1912,11 +1930,12 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { if (scene === 'snow') MG.keys[e.key] = false; });
 
 // ---------- main loop ----------
-let last = 0;
-const FXA = { prolog: 0.35, intro: 0.3, room: 0.38, tree: 0.38, dinner: 0.42, boats: 0.42, satek: 0.4, tv: 0.5, snow: 0.55, letter: 0.3, end: 0.55 }, FXV = { prolog: 0.5, tv: 0, snow: 0.3, intro: 0.35 };   // how much each scene glows / darkens at the edges
+let last = 0, side = '';      // side: colour of the page beside the picture
+const FXA = { prolog: 0.04, intro: 0.3, room: 0.38, tree: 0.38, dinner: 0.42, boats: 0.42, satek: 0.4, tv: 0.5, snow: 0.55, letter: 0.3, end: 0.55 }, FXV = { prolog: 0.15, tv: 0, snow: 0.3, intro: 0.35 };   // how much each scene glows / darkens at the edges
 function frame(ts) {
   if (BRANA.ceka) { last = ts; requestAnimationFrame(frame); return; }      // the technical intro is still on (brana.js)
   if (winW !== window.innerWidth || winH !== window.innerHeight) resize();      // an iPhone can report its new size only after the resize event
+  const strip = scene === 'prolog' ? '#002722' : '#0d0b14'; if (strip !== side) document.documentElement.style.background = document.body.style.background = side = strip;
   watchSpeed((ts - last) / 1000 || 0);
   const dt = clamp((ts - last) / 1000 || 0, 0, 0.05); last = ts; T += dt; mixMusic();
   ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; beginFrame();

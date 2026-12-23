@@ -230,23 +230,6 @@ const BRANA = { ceka: true };
   for (let i = 0; i < RAMEN; i++) dil('kladivko', 47, (i + 0.5) / RAMEN * TAU, 0, 12, i % 2);
   for (let i = 0; i < RAMEN; i++) dil('paka', 60, i / RAMEN * TAU, 0, 40);
   for (let i = 0; i < RAMEN; i++) for (const s of [-1, 1]) dil('kladivko', 73, i / RAMEN * TAU + s * 0.07, s * 0.75, 11, s > 0 ? 0 : 1);
-  const Dr = ['#c98a68', '#a4664a', '#7c4733', '#4e2a20'], Pl = ['#fbf4e2', '#e2d3b4', '#b9a27e'], JADRO = ['#c8402f', '#2f8a5e'];
-
-  function kresliDil(t, d, barva) {                       // drawn along -y, from the middle outwards
-    const o = (c, x, y, w, h) => { v.fillStyle = c; v.fillRect(x, y, w, h); };
-    if (t === 'klavesa') { o('#fffdf6', -3.6, -d, 5.6, d); o('#cfc6b4', 1.1, -d, 0.9, d); o('#b8ae9c', -3.6, -1, 5.6, 1); o('#090b0d', 2.2, -d, 4.2, d * 0.74); o('#5a626c', 3, -d + 1, 1.1, d * 0.66); }
-    else if (t === 'paka') for (const s of [-1, 1]) {      // a bent double lever with brass screws
-      v.lineCap = 'butt'; v.lineJoin = 'miter'; const x = s * 2;
-      for (const [c, w, p0] of [[Dr[3], 3.4, 0.5], [Dr[1], 2.4, 0], [Dr[0], 0.9, -0.6]]) { v.strokeStyle = c; v.lineWidth = w; v.beginPath(); v.moveTo(x + p0, 0); v.lineTo(x + p0, -d * 0.3); v.lineTo(x + p0 + 3.2, -d * 0.55); v.lineTo(x + p0 + 3.2, -d); v.stroke(); }
-      o(Dr[3], x + 1.6, -d - 1.4, 3.2, 3.4); o('#ead9a0', x + 2.6, -d * 0.76, 1.3, 1.3); o('#ead9a0', x - 0.6, -d * 0.17, 1.3, 1.3);
-    }
-    else if (t === 'tycka') { o(Dr[3], -0.9, -d, 2.4, d); o(Dr[0], -0.9, -d, 1.4, d); o(Dr[2], -1.7, -d * 0.24, 3.4, 4); o(Pl[2], -2, -d - 1.6, 4.4, 3.6); o(Pl[0], -2, -d - 1.6, 3.4, 2.6); }
-    else {                                                // a hammer: a wooden shank and a felt drop with a coloured core
-      o(Dr[3], -0.6, -d, 1.9, d); o(Dr[1], -0.6, -d, 1.2, d);
-      const kapka = (c, k, dx = 0) => { v.fillStyle = c; v.beginPath(); v.moveTo(dx, -d + 4 * k); v.bezierCurveTo(dx + 6 * k, -d - 2 * k, dx + 5 * k, -d - 9.5 * k, dx, -d - 9.5 * k); v.bezierCurveTo(dx - 5 * k, -d - 9.5 * k, dx - 6 * k, -d - 2 * k, dx, -d + 4 * k); v.fill(); };
-      kapka(Pl[2], 1.06, 0.6); kapka(Pl[1], 1); kapka(Pl[0], 0.86, -0.4); v.fillStyle = JADRO[barva]; v.beginPath(); v.ellipse(0, -d - 1.8, 1.25, 3.3, 0, 0, TAU); v.fill(); o(Dr[2], -0.7, -d, 1.4, 4);
-    }
-  }
   const lehce = q => { const u = q - 1; return 1 + 2.2 * u * u * u + 1.2 * u * u; };     // lands with a small overshoot
   function kresliVlocku(R) {
     const n = Math.ceil(R * 2.9), poplach = rezim === 'poplach'; if (vl.width !== n) vl.width = vl.height = n;
@@ -256,27 +239,16 @@ const BRANA = { ceka: true };
       const e = lehce(q), dal = (1 - e) * 75 + rozlet * (14 + 22 * Math.abs(Math.sin(D.f))), chvej = klid ? 0 : rozlet * Math.sin(cas * 31 + D.f) * 0.18;
       const tuk = D.typ === 'kladivko' ? -uder * 3.5 * (0.5 + 0.5 * Math.sin(D.f * 3)) : 0;
       v.setTransform(m, 0, 0, m, n / 2, n / 2); v.rotate(D.a + otoceni + (1 - e) * 1.3 + chvej * 0.4); v.translate(0, -D.r - dal + tuk); v.rotate(D.o + (1 - e) * 4 + rozlet * Math.sin(D.f) * 1.4 + chvej); v.globalAlpha = Math.min(1, q * 2.5);
-      kresliDil(D.typ, D.d, D.barva);
+      KLAVIR.dil(v, D.typ, D.d, D.barva);
     });
     v.globalAlpha = 1; v.setTransform(m, 0, 0, m, n / 2, n / 2);
-    if (stav > 0.04) { v.fillStyle = Dr[3]; v.beginPath(); v.arc(0, 0, 10, 0, TAU); v.fill(); for (let i = 0; i < 7; i++) { const a = i / 6 * TAU + otoceni, r = i < 6 ? 6 : 0; for (const [c, w, k] of [['#8f8260', 2.6, 0], ['#efe2b4', 1.7, -0.4]]) { v.fillStyle = c; v.beginPath(); v.arc(Math.cos(a) * r + k, Math.sin(a) * r + k, w, 0, TAU); v.fill(); } } }
-    const d = v.getImageData(0, 0, n, n), b = d.data;     // hard edges and fewer shades: it stays pixel art while it turns
-    for (let i = 0; i < b.length; i += 4) { if (b[i + 3] < 118) { b[i + 3] = 0; continue; } b[i + 3] = 255; if (poplach) { b[i + 1] *= 0.84; b[i + 2] *= 0.7; } b[i] = b[i] + 9 - (b[i] + 9) % 18; b[i + 1] = b[i + 1] + 9 - (b[i + 1] + 9) % 18; b[i + 2] = b[i + 2] + 9 - (b[i + 2] + 9) % 18; }
-    v.putImageData(d, 0, 0);
-  }
-  function kresliLatku() {                                // cloth with a fine weave, a little lighter in the middle
-    const q = document.createElement('canvas').getContext('2d'); q.canvas.width = W; q.canvas.height = H; const d = q.createImageData(W, H), b = d.data, cervena = rezim === 'poplach';
-    const [A, B] = cervena ? [[122, 24, 26], [58, 8, 14]] : [[2, 72, 62], [0, 36, 32]];
-    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
-      const r = Math.min(1, Math.hypot((x - W / 2) / W, (y - H * 0.42) / H) * 1.35), k = Math.round((r + ((x + y * 2) % 4) * 0.012) * 14) / 14, t = ((x * 7 + y * 13) % 11 === 0 ? 3 : 0) - ((x * 5 + y * 3) % 7 === 0 ? 2 : 0);
-      for (let c = 0; c < 3; c++) b[i + c] = A[c] + (B[c] - A[c]) * k + t; b[i + 3] = 255;
-    }
-    q.putImageData(d, 0, 0); latka = q.canvas; latka.rezim = cervena;
+    if (stav > 0.04) { v.fillStyle = KLAVIR.DREVO[3]; v.beginPath(); v.arc(0, 0, 10, 0, TAU); v.fill(); for (let i = 0; i < 7; i++) { const a = i / 6 * TAU + otoceni, r = i < 6 ? 6 : 0; for (const [c, w, k] of [['#8f8260', 2.6, 0], ['#efe2b4', 1.7, -0.4]]) { v.fillStyle = c; v.beginPath(); v.arc(Math.cos(a) * r + k, Math.sin(a) * r + k, w, 0, TAU); v.fill(); } } }
+    KLAVIR.pixely(v, poplach);
   }
   const STIN = document.createElement('canvas');
   function pozadi(dt) {
     const tempo = klid ? 0.3 : 1, poplach = rezim === 'poplach', lezi = W > H;
-    if (!latka || latka.rezim !== poplach) kresliLatku();
+    if (!latka || latka.cervena !== poplach) latka = KLAVIR.latka(W, H, poplach);
     stav += (cil - stav) * Math.min(1, dt * (cil < stav ? 5 : 2.6)); rozlet += ((poplach ? 1 : 0) - rozlet) * Math.min(1, dt * (poplach ? 14 : 3)); uder *= Math.exp(-dt * 9);
     otoceni += dt * tempo * (poplach ? 2.4 : 0.1 + (rezim === 'start' ? 0.12 : 0));
     p.globalAlpha = 1; p.globalCompositeOperation = 'source-over'; p.drawImage(latka, 0, 0);

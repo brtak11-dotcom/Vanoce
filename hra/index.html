@@ -17,19 +17,21 @@
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="brana.css">
 <style>
-  html, body { margin: 0; height: 100%; -webkit-text-size-adjust: 100%; background: #0d0b14; overflow: hidden; touch-action: none; }
+  html, body { margin: 0; height: 100%; -webkit-text-size-adjust: 100%; background: #0d0b14; overflow: hidden; touch-action: none; transition: background .9s;
+               -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   /* out of the flow: a canvas still in its old size after a turn would make the iPhone zoom the whole page out */
   #c { position: fixed; left: 0; right: 0; top: 0; display: block; margin: 0 auto; image-rendering: pixelated; }
-  #rotate { display: none; position: fixed; inset: 0; color: #f3e6c8; font: 18px sans-serif;
-            align-items: center; justify-content: center; text-align: center; padding: 24px; background: #0d0b14; }
+  #rotate { display: none; position: fixed; inset: 0; color: #fbf4e2; font: 28px/1.15 'Hra', monospace;
+            align-items: center; justify-content: center; text-align: center; padding: 24px; background: #003a33; }
   @media (orientation: portrait) and (max-width: 700px) { #rotate { display: flex; } }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="rotate">Otoč si prosím telefon na šířku 🎄</div>
+<div id="rotate">Otoč telefon na šířku, lásko.</div>
 <script src="assets/room.js"></script>
 <script src="fx.js"></script>
+<script src="klavir.js"></script>
 <script src="brana.js"></script>
 <script src="game.js"></script>
 </body>
