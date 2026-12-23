@@ -1,13 +1,10 @@
-/* Technické intro (brana.js): poplašený počítač, který hru pustí až z ikony na ploše. */
-#brana { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #04070c; color: #9fe8c0; font: 22px/1.12 'Hra', monospace;
-  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; --hlavni: #7dffb0; --tlum: #4a8a72; --ram: #1e4a3c; }
-#brana.poplach { color: #ffc4b4; --hlavni: #ff6a52; --tlum: #b0685c; --ram: #6a2220; }
-#brana.stop { color: #ffe2b8; --hlavni: #ffb84a; --tlum: #b0885a; --ram: #5e3c1c; }
-#brana.hotovo { color: #fff0c8; --hlavni: #ffd76a; --tlum: #b89a5c; --ram: #5c4820; }
-#brana.pryc { animation: b-vypnout .55s cubic-bezier(.6,0,.9,.4) forwards; }
+/* Technické intro (brana.js): poplašený klavírní stroj, který hru pustí až z ikony na ploše. Tmavě zelené plátno, dřevo, klávesy a kladívka. */
+#brana { position: fixed; inset: 0; z-index: 10; overflow: hidden; background: #003a33; color: #cfe0d2; font: 22px/1.12 'Hra', monospace; -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; --hlavni: #fbf4e2; --tlum: #a8b8a4; --ram: #2c6a5c; --drevo: #d9a07c; --plocha: rgba(0,30,26,.9); }
+#brana.poplach { background: #5a1018; color: #ffe6d4; --tlum: #e0a898; --ram: #8a3a38; }
+#brana.pryc { animation: b-pryc .6s ease-in forwards; }
 #brana canvas { image-rendering: pixelated; }
-#b-pozadi { position: absolute; inset: 0; width: 100%; height: 100%; }
-#b-radky { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px); }
+#b-pozadi { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 #b-obsah { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
   padding: calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); box-sizing: border-box; }
 #brana.trese #b-obsah { animation: b-tres .42s steps(7); }
@@ -20,50 +17,54 @@
 .b-radek { display: flex; align-items: baseline; gap: 8px; margin: 3px 0; }
 .b-radek i { flex: 1; height: 2px; background: repeating-linear-gradient(90deg, var(--ram) 0 2px, transparent 2px 8px); }
 .b-radek b { font-weight: normal; color: var(--hlavni); }
-.b-radek b.pozor { color: #ffc65a; } .b-radek b.zle { color: #ff6a52; }
-.b-metr { margin: 10px 0 4px; }
-.b-metr div { height: 20px; border: 2px solid var(--ram); padding: 3px; position: relative; }
-.b-metr span { position: absolute; left: 3px; top: 3px; bottom: 3px; width: 0; background: repeating-linear-gradient(90deg, var(--c, #7dffb0) 0 6px, transparent 6px 8px); }
+.b-radek b.pozor { color: var(--drevo); } .b-radek b.zle { color: #ff8068; }
+.b-metr { margin: 10px 0 4px; height: 40px; position: relative; box-shadow: inset 0 0 0 2px var(--ram); }
+.b-metr span { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background:
+  repeating-linear-gradient(90deg, transparent 0 9px, #14161a 9px 17px, transparent 17px 23px, #14161a 23px 31px, transparent 31px 51px, #14161a 51px 59px, transparent 59px 65px, #14161a 65px 73px, transparent 73px 79px, #14161a 79px 87px, transparent 87px 98px) 0 0/100% 25px no-repeat,
+  repeating-linear-gradient(90deg, #fbf4e2 0 12px, #8f8672 12px 14px); }
+.b-metr.moc span { background-color: #d2563f; background-blend-mode: multiply; }
 
-.b-nadpis { font-size: clamp(38px, 12vw, 64px); line-height: .92; color: var(--hlavni); margin: 4px 0 14px; text-wrap: balance; text-shadow: 3px 0 rgba(255,40,80,.45), -3px 0 rgba(60,200,255,.35); }
-#brana.poplach .b-nadpis { font-size: clamp(48px, 16vw, 92px); text-align: center; animation: b-glitch 1.1s steps(1) infinite; }
+.b-nadpis { font-size: clamp(38px, 12vw, 64px); line-height: .92; color: var(--hlavni); margin: 4px 0 14px; text-wrap: balance; text-shadow: 0 3px rgba(0,20,17,.6); }
+#brana.poplach .b-nadpis { font-size: clamp(48px, 16vw, 92px); text-align: center; animation: b-uder .64s steps(4) infinite; text-shadow: 0 4px #3a060c, 0 0 0 #3a060c; }
 .b-pod { text-align: center; font-size: 26px; }
 .b-text { margin: 0 0 14px; }
 .b-ondra { display: flex; gap: 12px; align-items: flex-end; margin: 0 0 16px; }
-.b-ondra canvas { width: 95px; height: 115px; flex: none; border: 2px solid var(--ram); background: rgba(20,14,30,.85); }
-.b-bublina { flex: 1; position: relative; border: 2px solid var(--hlavni); background: rgba(10,8,18,.92); padding: 10px 12px; color: #fff4dc; min-height: 62px; display: flex; align-items: center; }
+.b-ondra canvas { width: 95px; height: 115px; flex: none; border: 2px solid var(--drevo); background: #0b2a26; }
+.b-bublina { flex: 1; position: relative; background: #fbf4e2; padding: 10px 12px; color: #1d2b28; box-shadow: 3px 4px rgba(0,20,17,.55); min-height: 62px; display: flex; align-items: center; }
 .b-bublina::before { content: ''; position: absolute; left: -8px; bottom: 16px; width: 6px; height: 12px; background: var(--hlavni); }
 .b-kroky { list-style: none; margin: 0 0 16px; padding: 0; }
-.b-kroky li { display: flex; gap: 12px; align-items: center; padding: 7px 0; border-top: 2px solid var(--ram); }
+.b-kroky li { display: flex; gap: 12px; align-items: center; padding: 7px 10px; background: var(--plocha); border-top: 2px solid var(--ram); color: #f1ead8; }
 .b-kroky svg { width: 40px; height: 40px; flex: none; }
 .b-kroky small { display: block; font-size: 18px; color: var(--tlum); }
-.b-kroky em { font-style: normal; color: var(--hlavni); }
-.b-tlac { display: block; box-sizing: border-box; width: 100%; font: 28px/1 'Hra', monospace; text-align: center; text-decoration: none; padding: 15px 12px 16px; margin: 0 0 10px; border: 0; color: #1c1008;
-  background: var(--hlavni); box-shadow: inset -4px -4px rgba(0,0,0,.28), inset 4px 4px rgba(255,255,255,.4); cursor: pointer; touch-action: manipulation; }
-.b-tlac:active { box-shadow: inset 4px 4px rgba(0,0,0,.28); }
-.b-tlac:disabled { background: #4a4236; color: #b8a888; box-shadow: none; }
-.b-tlac.druhe { background: rgba(10,8,18,.9); color: var(--hlavni); box-shadow: inset 0 0 0 2px var(--ram); font-size: 22px; padding: 13px 12px; }
-.b-tlac.male { width: auto; margin: 0; font-size: 20px; padding: 10px 14px; background: rgba(10,8,18,.9); color: var(--hlavni); box-shadow: inset 0 0 0 2px var(--hlavni); }
+.b-kroky em { font-style: normal; color: #f0b48e; }
+/* tlačítka jsou klávesy: hlavní bílá, vedlejší černá */
+.b-tlac { display: block; box-sizing: border-box; width: 100%; font: 28px/1 'Hra', monospace; text-align: center; text-decoration: none; padding: 16px 12px 24px; margin: 0 0 12px; border: 0; color: #14231f;
+  background: linear-gradient(#fbf4e2, #fbf4e2) 0 0/100% calc(100% - 8px) no-repeat #b9a88a; box-shadow: 3px 5px rgba(0,20,17,.55); cursor: pointer; touch-action: manipulation; }
+.b-tlac:active { transform: translateY(4px); box-shadow: 1px 1px rgba(0,20,17,.55); }
+.b-tlac:disabled { color: #7d7564; background-image: linear-gradient(#d3cab5, #d3cab5); }
+.b-tlac.druhe { background: linear-gradient(#20252a, #20252a) 0 0/100% calc(100% - 7px) no-repeat #07090b; color: #fbf4e2; font-size: 22px; padding: 13px 12px 20px; }
+.b-tlac.druhe:disabled { color: #a8b8a4; }
+.b-tlac.male { width: auto; margin: 0; font-size: 20px; padding: 8px 14px 14px; background: linear-gradient(#20252a, #20252a) 0 0/100% calc(100% - 5px) no-repeat #07090b; color: #fbf4e2; }
 .b-zapnout { align-self: center; width: 148px; height: 148px; padding: 0; background: none; border: 0; cursor: pointer; animation: b-dych 1.6s steps(6) infinite alternate; }
 .b-zapnout svg { width: 100%; height: 100%; }
 .b-stitek { text-align: center; font-size: 28px; color: var(--hlavni); margin: 14px 0 0; }
 
-.b-kroky li:first-child small { color: #8fe0a0; }
+.b-kroky li:first-child small { color: #8fd8ae; }
 #b-telo.navysku .b-kroky li + li { display: none; }
 #b-telo.navysku .b-kroky li:first-child { font-size: 30px; padding: 18px 0; gap: 18px; } #b-telo.navysku .b-kroky li:first-child svg { width: 96px; height: 96px; animation: b-dych .8s steps(4) infinite alternate; }
 #b-telo.navysku .b-kroky li:first-child small { color: var(--tlum); font-size: 20px; margin-top: 6px; }
 
 @media (orientation: landscape) and (max-height: 520px) {
   #b-telo { max-width: 780px; }
-  .b-log { min-height: 0; column-gap: 34px; columns: 2; } .b-radek, .b-metr { break-inside: avoid; }
+  #b-telo.dole { width: 47%; max-width: none; margin: 0 2% 0 auto; justify-content: center; } .b-log { min-height: 0; } .b-radek { margin: 1px 0; font-size: 21px; }
   .b-nadpis { font-size: 40px; margin-bottom: 10px; } #brana.poplach .b-nadpis { font-size: 76px; }
   #b-telo.navod { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: auto auto 1fr; column-gap: 26px; align-items: start; }
   #b-telo.navod .b-nadpis { font-size: 36px; } #b-telo.navod .b-ondra { margin-bottom: 10px; } #b-telo.navod .b-ondra canvas { width: 76px; height: 92px; } #b-telo.navod .b-bublina { font-size: 19px; padding: 8px 10px; }
-  #b-telo.navod .b-kroky { grid-column: 2; grid-row: 1 / 4; margin: -36px 0 0; font-size: 20px; } #b-telo.navod .b-kroky li { padding: 4px 0; } #b-telo.navod .b-kroky li:first-child { border-top: 0; }
+  #b-telo.navod .b-kroky { grid-column: 2; grid-row: 1 / 4; margin: -36px 0 0; font-size: 20px; } #b-telo.navod .b-kroky li { padding: 4px 0; }
   #b-telo.navod .b-kroky svg { width: 32px; height: 32px; } #b-telo.navod .b-kroky small { font-size: 16px; }
 }
 @keyframes b-tres { 0% { transform: translate(0,0) } 20% { transform: translate(-9px,5px) } 40% { transform: translate(8px,-6px) } 60% { transform: translate(-6px,-4px) } 80% { transform: translate(4px,4px) } 100% { transform: none } }
-@keyframes b-glitch { 0%, 62%, 74%, 100% { transform: none; } 66% { transform: translateX(-7px) skewX(-9deg); } 70% { transform: translateX(8px) skewX(6deg); } }
+@keyframes b-uder { 0% { transform: translateY(-7px) } 40%, 100% { transform: none } }
 @keyframes b-dych { from { opacity: .55 } to { opacity: 1 } }
-@keyframes b-vypnout { 0% { transform: none; filter: brightness(1) } 45% { transform: scale(1,.012); filter: brightness(4) } 100% { transform: scale(0,.004); filter: brightness(6) } }
+@keyframes b-pryc { to { opacity: 0; transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { #brana, #brana * { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }

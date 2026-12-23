@@ -7,12 +7,14 @@ let ctx = cv.getContext('2d');
 let textQueue = null;   // while drawing into a low-res buffer, text is queued and drawn crisp afterwards
 let S = 1;
 let Q = 1;               // drops a little on slow machines, so the picture keeps moving smoothly
+let winW = 0, winH = 0;
 function resize() {
-  const fit = Math.min(window.innerWidth / VW, window.innerHeight / VH);
+  winW = window.innerWidth; winH = window.innerHeight;
+  const fit = Math.min(winW / VW, winH / VH);
   S = Math.max(1, Math.min(fit * (window.devicePixelRatio || 1), Math.max(fit, 4)) * Q);
   cv.width = Math.round(VW * S); cv.height = Math.round(VH * S);
   cv.style.width = Math.round(VW * fit) + 'px'; cv.style.height = Math.round(VH * fit) + 'px';
-  cv.style.marginTop = Math.max(0, (window.innerHeight - VH * fit) / 2) + 'px';
+  cv.style.marginTop = Math.max(0, (winH - VH * fit) / 2) + 'px';
 }
 let slowT = 0, slowN = 0;
 function watchSpeed(raw) {          // forty slow frames in a row: render slightly smaller
@@ -1914,6 +1916,7 @@ let last = 0;
 const FXA = { prolog: 0.35, intro: 0.3, room: 0.38, tree: 0.38, dinner: 0.42, boats: 0.42, satek: 0.4, tv: 0.5, snow: 0.55, letter: 0.3, end: 0.55 }, FXV = { prolog: 0.5, tv: 0, snow: 0.3, intro: 0.35 };   // how much each scene glows / darkens at the edges
 function frame(ts) {
   if (BRANA.ceka) { last = ts; requestAnimationFrame(frame); return; }      // the technical intro is still on (brana.js)
+  if (winW !== window.innerWidth || winH !== window.innerHeight) resize();      // an iPhone can report its new size only after the resize event
   watchSpeed((ts - last) / 1000 || 0);
   const dt = clamp((ts - last) / 1000 || 0, 0, 0.05); last = ts; T += dt; mixMusic();
   ctx.setTransform(S, 0, 0, S, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; beginFrame();

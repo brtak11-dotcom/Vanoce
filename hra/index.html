@@ -2,12 +2,12 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Štědrý večer">
-<meta name="theme-color" content="#04070c">
+<meta name="theme-color" content="#003a33">
 <link rel="apple-touch-icon" href="assets/ikona.png">
 <link rel="icon" href="assets/ikona.png">
 <!-- hudba: Salamander Grand Piano (Alexander Holm) a FluidR3 GM (Frank Wen), obojí CC BY 3.0, upraveno; viz CREDITS.md -->
@@ -17,8 +17,9 @@
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="brana.css">
 <style>
-  html, body { margin: 0; height: 100%; background: #0d0b14; overflow: hidden; touch-action: none; }
-  canvas { display: block; margin: 0 auto; image-rendering: pixelated; }
+  html, body { margin: 0; height: 100%; -webkit-text-size-adjust: 100%; background: #0d0b14; overflow: hidden; touch-action: none; }
+  /* out of the flow: a canvas still in its old size after a turn would make the iPhone zoom the whole page out */
+  #c { position: fixed; left: 0; right: 0; top: 0; display: block; margin: 0 auto; image-rendering: pixelated; }
   #rotate { display: none; position: fixed; inset: 0; color: #f3e6c8; font: 18px sans-serif;
             align-items: center; justify-content: center; text-align: center; padding: 24px; background: #0d0b14; }
   @media (orientation: portrait) and (max-width: 700px) { #rotate { display: flex; } }
